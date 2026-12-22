@@ -1,0 +1,6 @@
+
+PKG_CPPFLAGS = -I../inst/include
+
+# Include C++ files from exports subdirectory
+SOURCES = $(wildcard *.cpp)
+OBJECTS = $(SOURCES:.cpp=.o)

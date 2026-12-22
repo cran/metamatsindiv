@@ -1,0 +1,200 @@
+---
+title: "Visualization Guide"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{3. Visualization Guide}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 5
+)
+ggplot2::theme_set(ggplot2::theme_minimal())
+```
+
+```{r setup, message=FALSE}
+library(metamatsindiv)
+library(ggplot2)
+
+# Load example data and create model
+data(breast_simple)
+
+model <- Model_Gompertz_resection(
+  alpha = 0.02,
+  mu = 5e-9,
+  gamma = 0.67,
+  K = 1e12,
+  data = breast_simple
+)
+```
+
+## Overview
+
+The **metamatsindiv** package provides several visualization functions to explore model predictions and compare them to observed data. All plots are built with ggplot2 and can be customized.
+
+## Available Plotting Functions
+
+| Function | Description |
+|----------|-------------|
+| `plot()` | Main model visualization |
+| `plot_cumulative_size_distribution()` | Compare predicted vs observed CSD |
+| `plot_meta_distrib()` | Histogram of metastasis sizes |
+| `plot_meta_distrib_circle()` | Circular size visualization |
+| `plot_meta_number()` | Metastasis count over time |
+| `plot_natural_history()` | Size of the primary tumor and of each metastasis over time |
+
+## Cumulative Size Distribution Plot
+
+The CSD plot compares predicted and observed cumulative size distributions:
+```{r, fig.alt="Cumulative size distribution plot comparing model predictions to observed data"}
+plot_cumulative_size_distribution(model, time = 1095, panel_width = 1)
+```
+
+This is the most common visualization for assessing model fit.
+
+## Metastasis Size Distribution
+
+Shows a histogram of metastasis sizes at a given time:
+
+```{r, fig.alt="Histogram of metastasis sizes comparing model to observed data"}
+plot_meta_distrib(model, time = 1095, panel_width = 1)
+```
+
+### Customizing Bins
+
+You can customize the histogram bins:
+
+```{r, fig.alt="Histogram with customized bin sizes"}
+plot_meta_distrib(model, time = 1095, panel_width = 1,
+                  breaks = c(0, 5, 10, 15, 20, 30, 50))
+```
+
+## Circular Size Visualization
+
+A unique circular plot showing individual metastasis sizes:
+
+```{r, fig.alt="Circular visualization of metastasis sizes"}
+plot_meta_distrib_circle(model, time = 1095, panel_width = 1)
+```
+
+## Metastasis Count Over Time
+
+Shows how the number of metastases evolves:
+
+```{r, fig.alt="Line plot showing number of metastases over time"}
+plot_meta_number(model, panel_width = 1)
+```
+
+## Natural History
+
+Shows the size of the primary tumor and of each metastasis it seeds, from the birth of the primary tumor. Arrows mark the seeding of each metastasis (dashed for a metastasis born after diagnosis), curves are dashed after diagnosis, and the period before diagnosis is shaded. The time of diagnosis can be given directly (in days from the birth of the primary tumor), so the model needs no data:
+
+```{r, fig.alt="Growth curves of the primary tumor and of its metastases over time, with seeding arrows"}
+model_nh <- Model_Gompertz_power_law(alpha = 0.03, mu = 1.5e-4, gamma = 0.1)
+
+plot_natural_history(model_nh, t_max = 8 * 365, t_diag = 5 * 365)
+```
+
+### Treatment Scenarios
+
+`scenarios` is a named list of functions that each take the model and return the treated model. The primary tumor is drawn for every scenario, and the metastases for the scenario named in `seeding` (the first one by default):
+
+```{r, fig.alt="Primary tumor under three treatment scenarios, with the metastases of the untreated one"}
+scenarios <- list(
+  "Uncontrolled growth" = identity,
+  "Partial resection" = function(m) with_resection(m, complete = FALSE, remaining_fraction_value = 0.05^(1/3)),
+  "Surgical resection" = function(m) with_resection(m)
+)
+
+plot_natural_history(model_nh, t_max = 8 * 365, t_diag = 5 * 365, scenarios = scenarios)
+```
+
+With several names in `seeding`, each scenario gets its own panel with its own metastases:
+
+```{r, fig.alt="One panel per treatment scenario, each with its primary tumor and its metastases", fig.width = 10, fig.height = 4}
+plot_natural_history(
+  model_nh, t_max = 8 * 365, t_diag = 5 * 365,
+  scenarios = scenarios, seeding = names(scenarios)
+)
+```
+
+The underlying sizes are returned as a tibble by `natural_history()`, with the same arguments.
+
+## Customizing Plots with ggplot2
+
+All plots return ggplot objects that can be customized:
+
+```{r, fig.alt="Customized CSD plot with title, subtitle and minimal theme"}
+p <- plot_cumulative_size_distribution(model, time = 1095, panel_width = 1)
+
+# Add title and customize theme
+p +
+  labs(
+    title = "Cumulative Size Distribution at 3 Years",
+    subtitle = "Model prediction vs observed data"
+  ) +
+  theme_minimal()
+```
+
+### Changing Colors
+
+```{r, fig.alt="Histogram with custom colors: steelblue for model, coral for data"}
+p <- plot_meta_distrib(model, time = 1095, panel_width = 1)
+
+p +
+  scale_fill_manual(values = c("Model" = "steelblue", "Data" = "coral"))
+```
+
+### Adjusting Axis Scales
+
+```{r, fig.alt="CSD plot with logarithmic x-axis scale for tumor size"}
+p <- plot_cumulative_size_distribution(model, time = 1095, panel_width = 1)
+
+# Log scale for tumor size
+p + scale_x_log10()
+```
+
+## Saving Plots
+
+Use `ggsave()` for publication-quality figures:
+
+```{r, eval=FALSE}
+p <- plot_cumulative_size_distribution(model, time = 1095, panel_width = 1)
+
+ggsave("csd_plot.pdf", p, width = 8, height = 6)
+ggsave("csd_plot.png", p, width = 8, height = 6, dpi = 300)
+```
+
+## Comparing Multiple Models
+
+Create comparison plots manually:
+
+```{r}
+# Create two models with different parameters
+model1 <- Model_Gompertz_resection(alpha = 0.02, mu = 5e-9, gamma = 0.67, K = 1e12, data = breast_simple)
+model2 <- Model_Gompertz_resection(alpha = 0.02, mu = 1e-8, gamma = 0.67, K = 1e12, data = breast_simple)
+
+# Get predictions
+pred1 <- meta_distrib(model1, t = 1095, panel_width = 1)
+pred2 <- meta_distrib(model2, t = 1095, panel_width = 1)
+
+# Compare number of predicted metastases
+cat("Model 1 (mu=5e-9):", length(pred1), "metastases\n")
+cat("Model 2 (mu=1e-8):", length(pred2), "metastases\n")
+```
+
+## Summary
+
+The visualization tools in metamatsindiv help you:
+
+- Assess model fit by comparing predictions to data
+- Explore metastasis size distributions
+- Track disease progression over time
+- Create publication-ready figures
+
+All plots are ggplot2 objects, enabling full customization for your specific needs.

@@ -1,0 +1,340 @@
+---
+title: "Built-in Models"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{2. Built-in Models}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 5
+)
+ggplot2::theme_set(ggplot2::theme_minimal())
+```
+
+```{r setup, message=FALSE}
+library(metamatsindiv)
+library(ggplot2)
+
+# Load example dataset (25mm PT, 3-year follow-up with metastases)
+data(breast_simple)
+
+# Create PT-only dataset for non-resection model demos (cleaner plots)
+data_pt_only <- DataIndiv(tumor_data = tibble::tibble(
+  tumor_id = 0L,
+  time = 0,
+  value = diam2cell(25)  # 25mm primary tumor at diagnosis
+))
+```
+
+## Overview
+
+The **metamatsindiv** package provides several pre-built models that combine different growth laws and dissemination functions. This vignette explains each model, its parameters, and when to use it.
+
+## Available Models
+
+| Model | Growth Law | Dissemination | Key Parameters |
+|-------|------------|---------------|----------------|
+| `Model_Gompertz()` | Gompertz | Proportional | alpha, mu, K |
+| `Model_Exponential()` | Exponential | Proportional | V0, alpha, mu |
+| `Model_Gompertz_dormancy()` | Gompertz + dormancy | Power-law | alpha, mu, tau, gamma, K |
+| `Model_Gompertz_resection()` | Gompertz | Power-law | alpha, mu, gamma, K |
+| `Model_Gompertz_partial_resection()` | Gompertz | Power-law | alpha, mu, gamma, remaining_fraction, K |
+
+## Model_Gompertz_resection: Complete Tumor Removal (Recommended)
+Models scenarios where the primary tumor is completely removed at diagnosis. **This is the most clinically relevant model for post-surgical follow-up** such as breast cancer treatment.
+
+### Mathematical Formulation
+
+- Primary tumor: Gompertz growth until diagnosis, then removed (size = 0)
+- Metastases: Continue growing from cells seeded before resection
+- Dissemination: Power-law $d(V) = \mu \cdot V^\gamma$
+
+### Parameters
+
+| Parameter | Description | Typical Range | Optimized? |
+|-----------|-------------|---------------|------------|
+| `alpha` | Growth rate | 0.01-0.1 /day | Yes |
+| `K` | Carrying capacity | ~10^12 cells | No (fixed) |
+| `mu` | Dissemination coefficient | 10^-11 - 10^-8 | Yes |
+| `gamma` | Dissemination exponent | 0.1-1.0 | Yes |
+
+### Usage and Visualization
+
+```{r model-resection}
+model_resection <- Model_Gompertz_resection(
+  alpha = 0.02,     # Growth rate
+  mu = 5e-9,        # Dissemination coefficient (matches dataset)
+  gamma = 0.67,     # Surface area scaling
+  K = 1e12,         # Carrying capacity
+  data = breast_simple
+)
+
+print(model_resection)
+```
+
+```{r plot-resection, fig.cap="Model_Gompertz_resection: Growth trajectories at 3 years post-surgery", fig.alt="Plot showing tumor growth trajectories for Gompertz resection model with primary tumor removed at diagnosis"}
+plot(model_resection)
+```
+
+### When to Use
+
+- **Recommended for breast cancer and similar settings**
+- Post-surgical follow-up studies
+- When primary tumor was removed and you're tracking metastasis progression
+
+## Model_Gompertz: Basic Gompertz Model (No Surgery)
+
+Uses Gompertz growth for both primary tumor and metastases with proportional dissemination. The primary tumor continues to grow and seed metastases throughout the observation period.
+
+### Mathematical Formulation
+
+**Growth:** Gompertz law
+$$\frac{dV}{dt} = \alpha \cdot V \cdot \ln\left(\frac{K}{V}\right)$$
+
+**Dissemination:** Proportional to tumor size
+$$d(V) = \mu \cdot V$$
+
+### Parameters
+
+| Parameter | Description | Typical Range | Optimized? |
+|-----------|-------------|---------------|------------|
+| `alpha` | Growth rate | 0.001-0.05 /day | Yes |
+| `K` | Carrying capacity | ~10^12 cells | No (fixed) |
+| `mu` | Dissemination rate | 10^-12 - 10^-10 | Yes |
+
+### Usage and Visualization
+
+```{r model-gompertz}
+# Use PT-only data for cleaner visualization (no observed metastases to overlay)
+model_gompertz <- Model_Gompertz(
+  alpha = 0.05,     # Growth rate
+  mu = 1e-10,       # Dissemination parameter
+  K = 1e12,         # Carrying capacity (fixed)
+  data = data_pt_only
+)
+
+print(model_gompertz)
+```
+
+```{r plot-gompertz, fig.cap="Model_Gompertz: Growth trajectories over 100 days", fig.alt="Plot showing Gompertz tumor growth trajectories with primary tumor continuing to seed metastases"}
+# Shorter follow-up for non-resection models (PT continues seeding)
+plot(model_gompertz, t_max_plot = 100)
+```
+
+### When to Use
+
+- Scenarios without surgical intervention
+- When you have limited data and want a parsimonious model
+- Early modeling before treatment decisions
+
+## Model_Exponential: Exponential Growth Model (No Surgery)
+
+Uses exponential (unlimited) growth. Useful for early-stage tumors or short observation periods.
+
+### Mathematical Formulation
+
+**Growth:** Exponential law
+$$V(t) = V_0 \cdot e^{\alpha t}$$
+
+**Dissemination:** Proportional to tumor size
+$$d(V) = \mu \cdot V$$
+
+### Parameters
+
+| Parameter | Description | Typical Range | Optimized? |
+|-----------|-------------|---------------|------------|
+| `V0` | Initial size | 1 cell | Yes |
+| `alpha` | Growth rate | 0.001-0.05 /day | Yes |
+| `mu` | Dissemination rate | 10^-12 - 10^-10 | Yes |
+
+### Usage and Visualization
+
+```{r model-exponential}
+# Use PT-only data for cleaner visualization (no observed metastases to overlay)
+model_exp <- Model_Exponential(
+  V0 = 1,           # Initial tumor size (1 cell)
+  alpha = 0.01,     # Growth rate
+  mu = 1e-10,       # Dissemination parameter
+  data = data_pt_only
+)
+
+print(model_exp)
+```
+
+```{r plot-exponential, fig.cap="Model_Exponential: Growth trajectories over 100 days", fig.alt="Plot showing exponential tumor growth trajectories over 100 days"}
+# Shorter follow-up for non-resection models (PT continues seeding)
+plot(model_exp, t_max_plot = 100)
+```
+
+### When to Use
+
+- Early-stage tumors where growth hasn't slowed yet
+- Short observation periods
+- When you want to avoid the carrying capacity assumption
+
+## Model_Gompertz_dormancy: Gompertz with Dormancy
+
+Extends the simple model with a dormancy period for metastases and power-law dissemination.
+
+### Mathematical Formulation
+
+**Growth:** Gompertz with dormancy
+- Primary tumor: standard Gompertz
+- Metastases: dormant for time `tau`, then Gompertz growth
+
+**Dissemination:** Power-law
+$$d(V) = \mu \cdot V^\gamma$$
+
+### Parameters
+
+| Parameter | Description | Typical Range | Optimized? |
+|-----------|-------------|---------------|------------|
+| `alpha` | Growth rate | 0.001-0.05 /day | Yes |
+| `K` | Carrying capacity | ~10^12 cells | No (fixed) |
+| `tau` | Dormancy duration | 0-365 days | Yes |
+| `mu` | Dissemination coefficient | 10^-12 - 10^-8 | Yes |
+| `gamma` | Dissemination exponent | 0.1-1.0 | Yes |
+
+### Usage and Visualization
+
+```{r model-dormancy}
+model_dormancy <- Model_Gompertz_dormancy(
+  alpha = 0.02,     # Growth rate
+  mu = 5e-9,        # Dissemination coefficient (matches resection model)
+  tau = 180,        # Dormancy duration (6 months)
+  gamma = 0.67,     # Dissemination exponent (2/3 = surface scaling)
+  K = 1e12,         # Carrying capacity (fixed)
+  data = breast_simple
+)
+
+print(model_dormancy)
+```
+
+```{r plot-dormancy, fig.cap="Model_Gompertz_dormancy: Growth trajectories at 3 years", fig.alt="Plot showing Gompertz tumor growth with dormancy period for metastases"}
+plot(model_dormancy)
+```
+
+### When to Use
+
+- When metastases appear to have a delayed onset
+- When dissemination rate scales with tumor surface area (gamma ≈ 2/3)
+- More complex scenarios requiring additional flexibility
+
+### Interpretation of gamma
+
+| gamma | Interpretation |
+|-------|----------------|
+| 1 | Dissemination proportional to tumor volume |
+| 2/3 | Dissemination proportional to tumor surface area |
+| 0.5-0.67 | Fractal dimension scaling (common in tumors) |
+
+## Model_Gompertz_partial_resection: Partial Tumor Removal
+
+Models scenarios where the primary tumor is partially removed (debulking surgery).
+
+### Usage and Visualization
+
+```{r model-partial}
+model_partial <- Model_Gompertz_partial_resection(
+  alpha = 0.02,
+  mu = 5e-9,
+  gamma = 0.67,
+  remaining_fraction = 0.3,  # 30% of tumor diameter remaining
+  K = 1e12,
+  data = breast_simple
+)
+
+print(model_partial)
+```
+
+```{r plot-partial, fig.cap="Model_Gompertz_partial_resection: Growth trajectories with 30% tumor remaining", fig.alt="Plot showing tumor growth after partial surgical resection with 30% remaining"}
+plot(model_partial)
+```
+
+### When to Use
+
+- Incomplete surgical resection
+- Cytoreductive surgery scenarios
+
+## Comparing Resection Models Side-by-Side
+
+Here's a comparison of the resection-type models (which all use power-law dissemination):
+
+```{r compare-models, fig.width=9, fig.height=7, fig.alt="Table comparing metastasis predictions across resection models"}
+# Create resection models with comparable parameters
+models <- list(
+  "Resection" = Model_Gompertz_resection(alpha = 0.02, mu = 5e-9, gamma = 0.67, K = 1e12, data = breast_simple),
+  "Dormancy (tau=180d)" = Model_Gompertz_dormancy(alpha = 0.02, mu = 5e-9, tau = 180, gamma = 0.67, K = 1e12, data = breast_simple),
+  "Partial Resection (30%)" = Model_Gompertz_partial_resection(alpha = 0.02, mu = 5e-9, gamma = 0.67, remaining_fraction = 0.3, K = 1e12, data = breast_simple)
+)
+
+# Get predictions at 3 years
+results <- lapply(names(models), function(name) {
+  metas <- meta_distrib(models[[name]], t = 1095, panel_width = 1)
+  if (length(metas) > 0) {
+    data.frame(
+      Model = name,
+      n_metas = length(metas),
+      min_size = min(cell2diam(metas)),
+      max_size = max(cell2diam(metas)),
+      median_size = median(cell2diam(metas))
+    )
+  } else {
+    data.frame(
+      Model = name,
+      n_metas = 0,
+      min_size = NA,
+      max_size = NA,
+      median_size = NA
+    )
+  }
+})
+
+comparison <- do.call(rbind, results)
+knitr::kable(comparison, digits = 1,
+  caption = "Model comparison at 3 years post-diagnosis",
+  col.names = c("Model", "N Metas", "Min (mm)", "Max (mm)", "Median (mm)")
+)
+```
+
+## Parameter Guidelines
+
+### Growth Rate (alpha)
+
+The growth rate determines how fast tumors double in size. For Gompertz growth:
+
+```{r}
+# Convert doubling time to alpha (approximate)
+doubling_time_days <- 100
+alpha_estimate <- log(2) / doubling_time_days
+cat("For doubling time of", doubling_time_days, "days, alpha ≈", round(alpha_estimate, 4), "/day\n")
+```
+
+### Carrying Capacity (K)
+
+Typically fixed at 10^12 cells (approximately a 10cm diameter tumor). This represents the maximum tumor size.
+
+```{r}
+# 10^12 cells corresponds to approximately:
+cat("K = 1e12 cells ≈", round(cell2diam(1e12), 0), "mm diameter\n")
+```
+
+### Dissemination Parameters (mu, gamma)
+
+- `mu`: Controls the overall rate of metastasis seeding
+- `gamma`: Controls how dissemination scales with tumor size
+
+Higher `mu` → more metastases
+Higher `gamma` → larger tumors produce disproportionately more metastases
+
+## Next Steps
+
+- **Parameter Fitting**: Learn how to estimate parameters from data in `vignette("parameter-fitting")`
+- **Custom Models**: Build your own models in `vignette("custom-models")`
+- **Visualization**: Explore plotting options in `vignette("visualization")`

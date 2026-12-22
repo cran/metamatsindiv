@@ -1,0 +1,19 @@
+PKG_CPPFLAGS = -I../inst/include
+
+# Include C++ files from exports subdirectory. Listed explicitly (not via
+# $(wildcard ...)/substitution references) since those are GNU make
+# extensions flagged as non-portable by R CMD check.
+OBJECTS = DormancyFunctionImpl_exports.o \
+          FunctionImpl_exports.o \
+          MetamatsModel_exports.o \
+          RcppExports.o \
+          ResectionFunctionImpl_exports.o \
+          export_to_R.o \
+          utils_exports.o \
+          MetamatsModel.o \
+          DormancyFunctionImpl.o \
+          FunctionImpl.o \
+          GompertzPowerLawModel.o \
+          ResectionFunctionImpl.o \
+          models-dissemination.o \
+          models-growth.o

@@ -1,0 +1,276 @@
+---
+title: "Writing Your Own Growth Law"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{6. Writing Your Own Growth Law}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+ggplot2::theme_set(ggplot2::theme_minimal())
+```
+
+```{r setup, message=FALSE}
+library(metamatsindiv)
+
+# Fitting dataset (14 metastases at 3 years)
+data(breast_fitting)
+```
+
+## Overview
+
+`vignette("custom-models")` builds models from the growth laws shipped with the package (exponential, Gompertz, logistic). Any other growth law can be used **without modifying the package**: write it as two R functions, wrap them in a submodel, and the model works with every function of **metamatsindiv** (simulation, predictions, plots, fits, the resection and dormancy wrappers) and with the population fits of **metamatspop**.
+
+This vignette writes a power-law growth, fits it to `breast_fitting`, and ends with a checklist. The main pitfall is the parameter bounds: **they are `[-Inf, Inf]` by default and must be set with `set_param_bounds()` before fitting** (see [Step 4](#step-4-set-the-parameter-bounds-before-fitting)).
+
+## The growth law
+
+In power-law growth, the growth rate is a power of the tumor size:
+
+$$\frac{dV}{dt} = a V^\beta, \qquad V(0) = 1,$$
+
+with $0 < \beta < 1$: $\beta \to 1$ gives exponential growth, $\beta = 2/3$ a growth limited by the surface of the tumor. It has a closed form and so does its inverse, the time needed to reach a size $V$:
+
+$$V(t) = \left(1 + a(1 - \beta)t\right)^{\frac{1}{1 - \beta}}, \qquad t(V) = \frac{V^{1 - \beta} - 1}{a(1 - \beta)}.$$
+
+## Step 1: Write the Two Functions
+
+A growth law is a pair of R functions: the size at a given age, `V(t)`, and its inverse, the age at a given size, `t(V)`. Both must:
+
+- have the signature `function(x, param, birth_time = NA, t_diag = NA)`, where `x` is the age of the tumor (days since its birth) for the growth function and its size (cells) for the inverse;
+- be **vectorised** in `x`;
+- read the parameters from `param`, which holds the parameters of the submodel in the order of its `ParameterObject` (below: `param[1]` is `a`, `param[2]` is `beta`), whatever their position in the parameter vector of the full model.
+
+`birth_time` (simulation time of the tumor's birth) and `t_diag` (simulation time of the diagnosis) let a law depend on absolute time, e.g. a treatment starting at diagnosis; a law that does not need them ignores them, as here.
+
+```{r}
+growth_power <- function(x, param, birth_time = NA, t_diag = NA) {
+  a <- param[1]
+  beta <- param[2]
+  (1 + a * (1 - beta) * x)^(1 / (1 - beta))
+}
+
+time_power <- function(x, param, birth_time = NA, t_diag = NA) {
+  a <- param[1]
+  beta <- param[2]
+  (x^(1 - beta) - 1) / (a * (1 - beta))
+}
+```
+
+The model relies on three properties that the package does not check: the tumor starts from one cell, its size increases with age, and the two functions are inverse of each other. Check them before going further:
+
+```{r}
+param <- c(a = 0.05, beta = 0.9)
+ages <- c(0, 100, 1000, 3000)
+
+growth_power(ages, param)                          # starts at 1 cell, increasing
+time_power(growth_power(ages, param), param)       # gives back the ages
+```
+
+**Define the functions at the top level of your script.** They are looked up by name in the global environment when the model is built (`package = ""` below): a function defined inside another function is not found. After redefining a function, rebuild the model.
+
+## Step 2: Wrap Them in a Submodel
+
+`FunctionImpl()` points to a function by name, `ModelFunction()` declares its number of parameters, and `GrowthSubModel()` puts together the two functions and the `ParameterObject` that names the parameters, gives their position in the parameter vector of the model (`idx`) and their status (`"optim.log"`: estimated on the log scale, `"fixed"`: not estimated). A small constructor keeps the indices as an argument:
+
+```{r}
+Growth_Power <- function(idx) {
+  GrowthSubModel(
+    name = "Power growth",
+    parameters = ParameterObject(
+      names = c("a", "beta"),
+      idx = idx,
+      type = c(PARAM_TYPE_OWNED, PARAM_TYPE_OWNED),
+      status = c(PARAM_STATUS_OPTIM_LOG, PARAM_STATUS_FIXED)
+    ),
+    growth_f = ModelFunction(
+      name = "Power growth",
+      parameters_number = 2L,
+      result_dim = 1L,
+      extra_args = FALSE,
+      f = FunctionImpl(symbol = "growth_power", package = "", type = "R")
+    ),
+    time_f = ModelFunction(
+      name = "Power time to growth",
+      parameters_number = 2L,
+      result_dim = 1L,
+      extra_args = FALSE,
+      f = FunctionImpl(symbol = "time_power", package = "", type = "R")
+    )
+  )
+}
+```
+
+## Step 3: Build the Model
+
+The primary tumor (PT) and the metastases follow the same law with the same parameters: the PT owns `a` and `beta`, and the metastases share them (`type = "shared"`, status `NA`, as in `vignette("custom-models")`). Dissemination is a power law $d(V) = \mu V^\gamma$, with $\gamma = 2/3$ fixed. As in the data, the PT is removed at diagnosis (`with_resection()`), so it stops seeding metastases.
+
+```{r}
+pt_growth <- Growth_Power(idx = c(1, 2))
+
+meta_growth <- Growth_Power(idx = c(1, 2))
+meta_growth$parameters$type[] <- PARAM_TYPE_SHARED
+meta_growth$parameters$status[] <- NA
+
+# Parameters: a, beta, mu, gamma
+model <- ModelObject(
+  name = "Power growth model",
+  pt_growth = as.GrowthPT(pt_growth),
+  meta_growth = as.GrowthMeta(meta_growth),
+  dissemination = DissModel_Gamma(idx = c(3, 4)),
+  initial_param = c(0.05, 0.9, 1e-8, 2/3),
+  data = breast_fitting
+)
+model <- set_param_optim(model, dissemination = list(gamma = "fixed"))
+model <- with_resection(model, target = "pt", t_resection_value = 0)
+
+print(model)
+```
+
+The model works like a built-in one. For instance, the predicted metastases 3 years after diagnosis:
+
+```{r}
+sizes <- meta_distrib(model, t = 1095, panel_width = 5)
+length(sizes)                            # number of metastases
+summary(cell2diam(sizes))                # diameters (mm)
+```
+
+## Step 4: Set the Parameter Bounds Before Fitting
+
+**Every parameter starts with bounds `[-Inf, Inf]`**, in the built-in models as in user-built ones (see the `print()` above). A fit with these bounds fails as soon as a parameter is estimated on the log scale (here `a` and `mu`), since $\log(-\infty)$ is undefined:
+
+```{r, error = TRUE}
+fit_csd_fixed_t(model, time = 1095, panel_width = 5)
+```
+
+So, before any fit (`fit_csd()`, `fit_csd_fixed_t()`, `fit_wasserstein_fixed_t()`):
+
+- a parameter with status `"optim.log"` needs bounds $\geq 0$;
+- a parameter with status `"optim.logit"` or `"optim.probit"` needs finite bounds (checked as soon as the status is set);
+- finite bounds on **every** estimated parameter are recommended: an unbounded parameter can drift to values that make no biological sense;
+- a multi-start fit (`opts = list(n_starts = ...)`) draws its starting points within the bounds, which must then all be finite.
+
+Bounds are given on the natural scale, through the submodel that owns the parameter (`pt` for `a` and `beta`, which the metastases share). Here `beta` is estimated too, between surface-limited and nearly exponential growth:
+
+```{r}
+model <- set_param_optim(model, pt = list(beta = "optim"))
+model <- set_param_bounds(
+  model,
+  pt = list(a = c(0.01, 100), beta = c(0.5, 0.95)),
+  dissemination = list(mu = c(1e-12, 1e-6))
+)
+
+get_param_bounds(model)
+```
+
+The population fits of **metamatspop** do not use these bounds: there, the population distribution of each parameter replaces them.
+
+## Step 5: Fit
+
+```{r}
+fitted <- fit_csd_fixed_t(model, time = 1095, panel_width = 5)
+
+print(fitted)
+fitted$fit_info$converged
+```
+
+Predicted against observed metastases at 3 years:
+
+```{r, fig.width = 7, fig.height = 4}
+plot_meta_distrib(fitted, time = 1095, panel_width = 5)
+```
+
+The criterion can be compared with that of a built-in law fitted to the same data, here the Gompertz model with resection that generated `breast_fitting` (lower is better):
+
+```{r}
+gompertz <- Model_Gompertz_resection(alpha = 0.02, mu = 5e-9, gamma = 2/3, K = 1e12, data = breast_fitting)
+gompertz <- set_param_optim(gompertz, pt = list(alpha = "optim.log"), dissemination = list(mu = "optim.log", gamma = "fixed"))
+gompertz <- set_param_bounds(gompertz, pt = list(alpha = c(0.001, 0.1)), dissemination = list(mu = c(1e-12, 1e-6)))
+gompertz <- fit_csd_fixed_t(gompertz, time = 1095, panel_width = 5)
+
+c(power = fitted$fit_criteria, gompertz = gompertz$fit_criteria)
+```
+
+A single fit can end in a local minimum, more so far from a good starting point. A multi-start fit, which needs finite bounds, guards against it (slower: one fit per start):
+
+```{r, eval = FALSE}
+fitted <- fit_csd_fixed_t(model, time = 1095, panel_width = 5, opts = list(n_starts = 10, seed = 1))
+fitted$fit_info$starts       # starting point, solution and criterion of every run
+```
+
+## Treatment Effects
+
+The resection and dormancy wrappers work on a user-built law as on a built-in one. For instance, metastases that stay dormant for `tau` days after their birth:
+
+```{r}
+model_dormancy <- with_dormancy(model, target = "meta", tau_value = 100)
+print(model_dormancy)
+```
+
+The new parameter `tau` has bounds `[-Inf, Inf]` too: set them before fitting it.
+
+The population fits of **metamatspop** do not support these wrappers yet, whatever the growth law (built-in or not): a population model built from a wrapped model finds no valid parameters.
+
+## Speed: R or C++
+
+A growth law written in R is called from the C++ core once per evaluation, about twice per Simpson panel of width `panel_width`. This is fast enough for the individual fits above and for small population fits, but slower than the built-in laws, written in C++. The cost grows with the number of panels, i.e. with the time span of the model (from the birth of the primary tumor) divided by `panel_width`: a coarser `panel_width` speeds up exploratory fits. For intensive use (large population fits, simulation studies), write the two functions in C++ in your own package:
+
+```cpp
+// In src/ of your package (DESCRIPTION: LinkingTo: Rcpp, RcppArmadillo)
+#include <RcppArmadillo.h>
+#include <R_ext/Rdynload.h>
+
+double growth_power(double x, const arma::vec& param, double birth_time, double t_diag) {
+  return std::pow(1 + param[0] * (1 - param[1]) * x, 1 / (1 - param[1]));
+}
+
+double time_power(double x, const arma::vec& param, double birth_time, double t_diag) {
+  return (std::pow(x, 1 - param[1]) - 1) / (param[0] * (1 - param[1]));
+}
+
+// [[Rcpp::export]]
+void register_my_functions() {
+  R_RegisterCCallable("mypackage", "growth_power", (DL_FUNC) growth_power);
+  R_RegisterCCallable("mypackage", "time_power", (DL_FUNC) time_power);
+}
+```
+
+The functions take one size or age at a time (`x` is a `double`), and `param` is indexed from 0. Register them when the package is loaded, in `R/zzz.R`:
+
+```{r, eval = FALSE}
+.onLoad <- function(libname, pkgname) {
+  register_my_functions()
+}
+```
+
+and point to them with `type = "C"`:
+
+```{r, eval = FALSE}
+FunctionImpl(symbol = "growth_power", package = "mypackage", type = "C")
+```
+
+The rest of the model is unchanged.
+
+## Population Fits
+
+A model built this way is a `ModelObject` like any other, so **metamatspop** fits it to the relapse times of a cohort as it fits the built-in models (without the resection and dormancy wrappers, see above): see `vignette("custom-growth-law", package = "metamatspop")`.
+
+## Checklist
+
+1. Write `V(t)` and `t(V)` as vectorised R functions `function(x, param, birth_time = NA, t_diag = NA)`, at the top level of the script.
+2. Check that `V(0) = 1`, that `V` increases, and that `t(V(t)) = t`.
+3. Wrap them with `FunctionImpl(symbol, package = "", type = "R")`, `ModelFunction()` and `GrowthSubModel()`, then `as.GrowthPT()` / `as.GrowthMeta()`; mark the parameters the metastases share with the PT as `"shared"`.
+4. Build the `ModelObject` and check its predictions before fitting.
+5. **Set the bounds of every estimated parameter with `set_param_bounds()`** (`>= 0` for `"optim.log"`, finite for a multi-start fit).
+6. Fit, check `fit_info$converged`, and compare the predictions with the data.
+
+## See Also
+
+- `vignette("custom-models")` - Combining the built-in laws, resection and dormancy
+- `vignette("parameter-fitting")` - Fitting methods and options
+- `?GrowthSubModel`, `?FunctionImpl`, `?set_param_bounds`

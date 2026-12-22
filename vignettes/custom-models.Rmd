@@ -1,0 +1,371 @@
+---
+title: "Building Custom Models"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{5. Building Custom Models}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+ggplot2::theme_set(ggplot2::theme_minimal())
+```
+
+```{r setup, message=FALSE}
+library(metamatsindiv)
+
+# Create example data
+breast_simple <- DataIndiv(tumor_data = tibble::tibble(
+  tumor_id = c(0L, 1L, 2L, 3L, 4L, 5L),
+  time = c(0, rep(365, 5)),
+  value = diam2cell(c(20, 12, 8, 6, 5, 15))
+))
+```
+
+## Overview
+
+This vignette explains how to build custom models by combining different growth laws and dissemination functions. This is useful when the pre-built models don't match your specific needs. To use a growth law that the package does not provide, see `vignette("custom-growth-law")`: it needs no change to the package.
+
+## Model Architecture
+
+A `ModelObject` consists of three components:
+
+| Component | Description | Examples |
+|-----------|-------------|----------|
+| **GrowthPT** | Primary tumor growth model | Gompertz, Exponential |
+| **GrowthMeta** | Metastasis growth model | Gompertz, Exponential + dormancy |
+| **DissFunction** | Dissemination function | Proportional, Power-law |
+
+## Available Components
+
+### Growth Models
+
+| Function | Type | Parameters |
+|----------|------|------------|
+| `PTModel_Gompertz_alpha_K()` | Primary Tumor | alpha, K |
+| `PTModel_Exponential()` | Primary Tumor | V0, alpha |
+| `MetaModel_Gompertz_alpha_K()` | Metastasis | alpha, K |
+| `MetaModel_Exponential()` | Metastasis | V0, alpha |
+| `MetaModel_Gompertz_dormancy_alpha_K_tau()` | Metastasis | alpha, K, tau |
+
+### Dissemination Functions
+
+| Function | Equation | Parameters |
+|----------|----------|------------|
+| `DissModel_Simple()` | d = mu * V | mu |
+| `DissModel_Gamma()` | d = mu * V^gamma | mu, gamma |
+| `DissModel_Constant()` | d = mu | mu |
+
+## Building a Custom Model
+
+### Step 1: Choose Components
+
+Decide which growth and dissemination models to use:
+
+```{r}
+# Primary tumor: Gompertz growth
+pt_growth <- PTModel_Gompertz_alpha_K(idx = c(1, 2))
+
+# Metastases: Same growth (shared parameters)
+meta_growth <- MetaModel_Gompertz_alpha_K(idx = c(1, 2))
+
+# Dissemination: Power-law
+dissemination <- DissModel_Gamma(idx = c(3, 4))
+```
+
+### Step 2: Configure Parameter Sharing
+
+For shared parameters (e.g., same growth rate for PT and metastases):
+
+```{r}
+# Mark parameters as shared with PT
+meta_growth$parameters$type <- c("shared", "shared")  # alpha, K shared
+meta_growth$parameters$status <- c(NA, NA)  # Will inherit from PT
+```
+
+### Step 3: Create the Model
+
+```{r}
+# Initial parameter values: alpha, K, mu, gamma
+initial_params <- c(0.003, 1e12, 1e-11, 0.67)
+
+model <- ModelObject(
+  name = "Custom Gompertz with power-law dissemination",
+  pt_growth = pt_growth,
+  meta_growth = meta_growth,
+  dissemination = dissemination,
+  initial_param = initial_params,
+  data = breast_simple
+)
+
+print(model)
+```
+
+## Adding Resection and Dormancy with Wrappers
+
+Instead of building models with resection/dormancy from scratch, you can use the pipe-friendly wrapper functions to add these features to existing models. This is simpler and more flexible than using pre-built models like `Model_Gompertz_resection()`.
+
+### Adding Resection to a Model
+
+Add surgical resection to the primary tumor:
+
+```{r}
+# Start with a basic model, then add resection
+pt_growth <- PTModel_Gompertz_alpha_K(idx = c(1, 2))
+meta_growth <- MetaModel_Gompertz_alpha_K(idx = c(1, 2), type = "shared", status = NA)
+
+model_with_resection <- ModelObject(
+  name = "Gompertz with resection",
+  pt_growth = pt_growth,
+  meta_growth = meta_growth,
+  dissemination = DissModel_Gamma(idx = c(3, 4)),
+  initial_param = c(0.003, 1e12, 1e-11, 0.67),
+  data = breast_simple
+) %>%
+  with_resection(target = "pt", t_resection_value = 0)
+
+print(model_with_resection)
+plot_cumulative_size_distribution(model_with_resection, time = 365)
+```
+```{r}
+plot_meta_distrib(model_with_resection, time = 365)
+```
+
+### Adding Dormancy to Metastases
+
+Add a dormancy period for metastases:
+
+```{r}
+# Add dormancy with 6-month delay
+pt_growth <- PTModel_Gompertz_alpha_K(idx = c(1, 2))
+meta_growth <- MetaModel_Gompertz_alpha_K(idx = c(1, 2), type = "shared", status = NA)
+
+model_with_dormancy <- ModelObject(
+  name = "Gompertz with dormancy",
+  pt_growth = pt_growth,
+  meta_growth = meta_growth,
+  dissemination = DissModel_Gamma(idx = c(3, 4)),
+  initial_param = c(0.003, 1e12, 1e-11, 0.67),
+  data = breast_simple
+) %>%
+  with_dormancy(target = "meta", tau_value = 180)
+
+print(model_with_dormancy)
+plot_cumulative_size_distribution(model_with_dormancy, time = 365)
+```
+
+### Chaining Multiple Wrappers
+
+Combine resection and dormancy in a single pipeline:
+
+```{r}
+# PT resected at diagnosis, metastases have dormancy
+pt_growth <- PTModel_Gompertz_alpha_K(idx = c(1, 2))
+meta_growth <- MetaModel_Gompertz_alpha_K(idx = c(1, 2), type = "shared", status = NA)
+
+model_combined <- ModelObject(
+  name = "Gompertz with resection and dormancy",
+  pt_growth = pt_growth,
+  meta_growth = meta_growth,
+  dissemination = DissModel_Gamma(idx = c(3, 4)),
+  initial_param = c(0.003, 1e12, 1e-11, 0.67),
+  data = breast_simple
+) %>%
+  with_resection(target = "pt", t_resection_value = 0) %>%
+  with_dormancy(target = "meta", tau_value = 180)
+
+print(model_combined)
+plot_cumulative_size_distribution(model_combined, time = 365)
+```
+
+### Target-Specific Parameters
+
+Use different values for PT and metastases:
+
+```{r}
+# Different dormancy periods for PT and metastases
+pt_growth <- PTModel_Gompertz_alpha_K(idx = c(1, 2))
+meta_growth <- MetaModel_Gompertz_alpha_K(idx = c(1, 2), type = "shared", status = NA)
+
+model_diff_dormancy <- ModelObject(
+  name = "Different dormancy for PT and meta",
+  pt_growth = pt_growth,
+  meta_growth = meta_growth,
+  dissemination = DissModel_Gamma(idx = c(3, 4)),
+  initial_param = c(0.003, 1e12, 1e-11, 0.67),
+  data = breast_simple
+) %>%
+  with_dormancy(target = "both", tau_value = c(pt = 90, meta = 180))
+
+print(model_diff_dormancy)
+plot_cumulative_size_distribution(model_diff_dormancy, time = 365)
+```
+
+### Shared Parameters
+
+Use a single shared dormancy parameter for both PT and metastases:
+
+```{r}
+# Shared tau parameter (same dormancy duration)
+pt_growth <- PTModel_Gompertz_alpha_K(idx = c(1, 2))
+meta_growth <- MetaModel_Gompertz_alpha_K(idx = c(1, 2), type = "shared", status = NA)
+
+model_shared <- ModelObject(
+  name = "Shared dormancy parameter",
+  pt_growth = pt_growth,
+  meta_growth = meta_growth,
+  dissemination = DissModel_Gamma(idx = c(3, 4)),
+  initial_param = c(0.003, 1e12, 1e-11, 0.67),
+  data = breast_simple
+) %>%
+  with_dormancy(target = "both", tau_value = 150, shared_tau = TRUE)
+
+print(model_shared)
+plot_cumulative_size_distribution(model_shared, time = 365)
+```
+
+### Wrapper Advantages
+
+The wrapper approach offers several benefits:
+
+- **Composable**: Chain multiple wrappers with the pipe operator
+- **Automatic index management**: No need to manually calculate parameter indices
+- **Flexible targeting**: Apply to PT, meta, or both independently
+- **Named parameters**: Use named vectors for target-specific values
+- **Works with any model**: Add features to pre-built or custom models
+
+## Example: Model with Different PT and Meta Growth
+
+Create a model in which metastases grow differently from the primary tumor:
+
+```{r}
+# Primary tumor: Gompertz
+pt_model <- PTModel_Gompertz_alpha_K(idx = c(1, 2))
+
+# Metastases: Exponential (different growth law)
+meta_model <- MetaModel_Exponential(idx = c(3, 4))
+
+# Dissemination: Proportional
+diss_model <- DissModel_Simple(idx = 5)
+
+# Parameters: alpha_pt, K, V0_meta, alpha_meta, mu
+params <- c(0.003, 1e12, 0.2, 0.005, 1e-11)
+
+custom_model <- ModelObject(
+  name = "Gompertz PT + Exponential Meta",
+  pt_growth = pt_model,
+  meta_growth = meta_model,
+  dissemination = diss_model,
+  initial_param = params,
+  data = breast_simple
+)
+
+print(custom_model)
+```
+
+## Parameter Index System
+
+Each component references parameters by index in the global parameter vector:
+
+```
+Parameter vector: [alpha_pt, K, alpha_meta, ..., mu, gamma]
+                   idx 1     idx 2  idx 3        idx n  idx n+1
+```
+
+When creating components, specify which indices they use:
+
+```{r, eval=FALSE}
+# PT growth uses parameters 1 (alpha) and 2 (K)
+pt <- PTModel_Gompertz_alpha_K(idx = c(1, 2))
+
+# Dissemination uses parameters 3 (mu) and 4 (gamma)
+diss <- DissModel_Gamma(idx = c(3, 4))
+```
+
+## Shared vs Owned Parameters
+
+- **Owned**: Parameter belongs to this component
+- **Shared**: Parameter is defined elsewhere, this component references it
+
+Example with shared growth rate:
+
+```{r}
+# PT growth owns alpha (idx 1) and K (idx 2)
+pt <- PTModel_Gompertz_alpha_K(idx = c(1, 2))
+
+# Meta growth shares alpha and K with PT
+meta <- MetaModel_Gompertz_alpha_K(idx = c(1, 2))
+meta$parameters$type <- c("shared", "shared")
+meta$parameters$status <- c(NA, NA)
+```
+
+## Configuring for Fitting
+
+After building the model, configure bounds and optimization. **Bounds are `[-Inf, Inf]` by default and must be set before fitting**: a parameter estimated on the log scale (`"optim.log"`, e.g. `mu`) needs bounds >= 0, otherwise the fit stops with an error, and finite bounds on every estimated parameter are recommended (see `?set_param_bounds`).
+
+```{r}
+# Set bounds
+model <- set_param_bounds(model,
+  pt = list(alpha = c(0.001, 0.01)),
+  dissemination = list(mu = c(1e-13, 1e-8), gamma = c(0.1, 1.0))
+)
+
+# Mark parameters for optimization
+model <- set_param_optim(model,
+  pt = list(alpha = "optim.log"),
+  dissemination = list(mu = "optim.log", gamma = "optim")
+)
+
+print(model)
+```
+
+## Tips for Custom Models
+
+### 1. Start Simple
+
+Begin with a pre-built model and modify one component at a time.
+
+### 2. Check Parameter Indices
+
+Ensure indices are consistent and don't overlap unexpectedly.
+
+### 3. Test Before Fitting
+
+Verify the model produces reasonable predictions before attempting to fit:
+
+```{r}
+# Quick sanity check
+preds <- meta_distrib(model, t = 365, panel_width = 1)
+cat("Predicted metastases:", length(preds), "\n")
+cat("Size range (mm):", round(range(cell2diam(preds)), 1), "\n")
+```
+
+### 4. Document Your Model
+
+For reproducibility, document the model structure and parameter meanings:
+
+```{r, eval=FALSE}
+# Example documentation
+# Model: Gompertz PT + dormant metastases + power-law dissemination
+# Parameters:
+#   1. alpha: growth rate (/day)
+#   2. K: carrying capacity (cells)
+#   3. tau: dormancy duration (days)
+#   4. mu: dissemination coefficient
+#   5. gamma: dissemination exponent
+```
+
+## Summary
+
+Custom models allow you to:
+
+- Combine different growth laws for PT and metastases
+- Choose appropriate dissemination functions
+- Share or separate parameters between components
+- Create models tailored to your specific research questions
+
+For most applications, the pre-built models (`Model_Gompertz`, `Model_Gompertz_dormancy`, etc.) provide good starting points. Build custom models when you need specific combinations not available in the pre-built options, and write your own growth law (`vignette("custom-growth-law")`) when none of the built-in laws fits.

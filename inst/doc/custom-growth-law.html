@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<meta charset="utf-8" />
+<meta name="generator" content="pandoc" />
+<meta http-equiv="X-UA-Compatible" content="IE=EDGE" />
+
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+
+
+<title>Writing Your Own Growth Law</title>
+
+<script>// Pandoc 2.9 adds attributes on both header and div. We remove the former (to
+// be compatible with the behavior of Pandoc < 2.8).
+document.addEventListener('DOMContentLoaded', function(e) {
+  var hs = document.querySelectorAll("div.section[class*='level'] > :first-child");
+  var i, h, a;
+  for (i = 0; i < hs.length; i++) {
+    h = hs[i];
+    if (!/^h[1-6]$/i.test(h.tagName)) continue;  // it should be a header h1-h6
+    a = h.attributes;
+    while (a.length > 0) h.removeAttribute(a[0].name);
+  }
+});
+</script>
+
+<style type="text/css">
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+span.underline{text-decoration: underline;}
+div.column{display: inline-block; vertical-align: top; width: 50%;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+</style>
+
+
+
+<style type="text/css">
+code {
+white-space: pre;
+}
+.sourceCode {
+overflow: visible;
+}
+</style>
+<style type="text/css" data-origin="pandoc">
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+div.sourceCode
+{ }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #007020; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #60a0b0; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.ex { } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #007020; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #19177c; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+</style>
+<script>
+// apply pandoc div.sourceCode style to pre.sourceCode instead
+(function() {
+  var sheets = document.styleSheets;
+  for (var i = 0; i < sheets.length; i++) {
+    if (sheets[i].ownerNode.dataset["origin"] !== "pandoc") continue;
+    try { var rules = sheets[i].cssRules; } catch (e) { continue; }
+    var j = 0;
+    while (j < rules.length) {
+      var rule = rules[j];
+      // check if there is a div.sourceCode rule
+      if (rule.type !== rule.STYLE_RULE || rule.selectorText !== "div.sourceCode") {
+        j++;
+        continue;
+      }
+      var style = rule.style.cssText;
+      // check if color or background-color is set
+      if (rule.style.color === '' && rule.style.backgroundColor === '') {
+        j++;
+        continue;
+      }
+      // replace div.sourceCode by a pre.sourceCode rule
+      sheets[i].deleteRule(j);
+      sheets[i].insertRule('pre.sourceCode{' + style + '}', j);
+    }
+  }
+})();
+</script>
+
+
+
+
+<style type="text/css">body {
+background-color: #fff;
+margin: 1em auto;
+max-width: 700px;
+overflow: visible;
+padding-left: 2em;
+padding-right: 2em;
+font-family: "Open Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+font-size: 14px;
+line-height: 1.35;
+}
+#TOC {
+clear: both;
+margin: 0 0 10px 10px;
+padding: 4px;
+width: 400px;
+border: 1px solid #CCCCCC;
+border-radius: 5px;
+background-color: #f6f6f6;
+font-size: 13px;
+line-height: 1.3;
+}
+#TOC .toctitle {
+font-weight: bold;
+font-size: 15px;
+margin-left: 5px;
+}
+#TOC ul {
+padding-left: 40px;
+margin-left: -1.5em;
+margin-top: 5px;
+margin-bottom: 5px;
+}
+#TOC ul ul {
+margin-left: -2em;
+}
+#TOC li {
+line-height: 16px;
+}
+table {
+margin: 1em auto;
+border-width: 1px;
+border-color: #DDDDDD;
+border-style: outset;
+border-collapse: collapse;
+}
+table th {
+border-width: 2px;
+padding: 5px;
+border-style: inset;
+}
+table td {
+border-width: 1px;
+border-style: inset;
+line-height: 18px;
+padding: 5px 5px;
+}
+table, table th, table td {
+border-left-style: none;
+border-right-style: none;
+}
+table thead, table tr.even {
+background-color: #f7f7f7;
+}
+p {
+margin: 0.5em 0;
+}
+blockquote {
+background-color: #f6f6f6;
+padding: 0.25em 0.75em;
+}
+hr {
+border-style: solid;
+border: none;
+border-top: 1px solid #777;
+margin: 28px 0;
+}
+dl {
+margin-left: 0;
+}
+dl dd {
+margin-bottom: 13px;
+margin-left: 13px;
+}
+dl dt {
+font-weight: bold;
+}
+ul {
+margin-top: 0;
+}
+ul li {
+list-style: circle outside;
+}
+ul ul {
+margin-bottom: 0;
+}
+pre, code {
+background-color: #f7f7f7;
+border-radius: 3px;
+color: #333;
+white-space: pre-wrap; 
+}
+pre {
+border-radius: 3px;
+margin: 5px 0px 10px 0px;
+padding: 10px;
+}
+pre:not([class]) {
+background-color: #f7f7f7;
+}
+code {
+font-family: Consolas, Monaco, 'Courier New', monospace;
+font-size: 85%;
+}
+p > code, li > code {
+padding: 2px 0px;
+}
+div.figure {
+text-align: center;
+}
+img {
+background-color: #FFFFFF;
+padding: 2px;
+border: 1px solid #DDDDDD;
+border-radius: 3px;
+border: 1px solid #CCCCCC;
+margin: 0 5px;
+}
+h1 {
+margin-top: 0;
+font-size: 35px;
+line-height: 40px;
+}
+h2 {
+border-bottom: 4px solid #f7f7f7;
+padding-top: 10px;
+padding-bottom: 2px;
+font-size: 145%;
+}
+h3 {
+border-bottom: 2px solid #f7f7f7;
+padding-top: 10px;
+font-size: 120%;
+}
+h4 {
+border-bottom: 1px solid #f7f7f7;
+margin-left: 8px;
+font-size: 105%;
+}
+h5, h6 {
+border-bottom: 1px solid #ccc;
+font-size: 105%;
+}
+a {
+color: #0033dd;
+text-decoration: none;
+}
+a:hover {
+color: #6666ff; }
+a:visited {
+color: #800080; }
+a:visited:hover {
+color: #BB00BB; }
+a[href^="http:"] {
+text-decoration: underline; }
+a[href^="https:"] {
+text-decoration: underline; }
+
+code > span.kw { color: #555; font-weight: bold; } 
+code > span.dt { color: #902000; } 
+code > span.dv { color: #40a070; } 
+code > span.bn { color: #d14; } 
+code > span.fl { color: #d14; } 
+code > span.ch { color: #d14; } 
+code > span.st { color: #d14; } 
+code > span.co { color: #888888; font-style: italic; } 
+code > span.ot { color: #007020; } 
+code > span.al { color: #ff0000; font-weight: bold; } 
+code > span.fu { color: #900; font-weight: bold; } 
+code > span.er { color: #a61717; background-color: #e3d2d2; } 
+</style>
+
+
+
+
+</head>
+
+<body>
+
+
+
+
+<h1 class="title toc-ignore">Writing Your Own Growth Law</h1>
+
+
+
+<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="fu">library</span>(metamatsindiv)</span>
+<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a></span>
+<span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a><span class="co"># Fitting dataset (14 metastases at 3 years)</span></span>
+<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a><span class="fu">data</span>(breast_fitting)</span></code></pre></div>
+<div id="overview" class="section level2">
+<h2>Overview</h2>
+<p><code>vignette(&quot;custom-models&quot;)</code> builds models from the growth
+laws shipped with the package (exponential, Gompertz, logistic). Any
+other growth law can be used <strong>without modifying the
+package</strong>: write it as two R functions, wrap them in a submodel,
+and the model works with every function of
+<strong>metamatsindiv</strong> (simulation, predictions, plots, fits,
+the resection and dormancy wrappers) and with the population fits of
+<strong>metamatspop</strong>.</p>
+<p>This vignette writes a power-law growth, fits it to
+<code>breast_fitting</code>, and ends with a checklist. The main pitfall
+is the parameter bounds: <strong>they are <code>[-Inf, Inf]</code> by
+default and must be set with <code>set_param_bounds()</code> before
+fitting</strong> (see <a href="#step-4-set-the-parameter-bounds-before-fitting">Step 4</a>).</p>
+</div>
+<div id="the-growth-law" class="section level2">
+<h2>The growth law</h2>
+<p>In power-law growth, the growth rate is a power of the tumor
+size:</p>
+<p><span class="math display">\[\frac{dV}{dt} = a V^\beta, \qquad V(0) =
+1,\]</span></p>
+<p>with <span class="math inline">\(0 &lt; \beta &lt; 1\)</span>: <span class="math inline">\(\beta \to 1\)</span> gives exponential growth,
+<span class="math inline">\(\beta = 2/3\)</span> a growth limited by the
+surface of the tumor. It has a closed form and so does its inverse, the
+time needed to reach a size <span class="math inline">\(V\)</span>:</p>
+<p><span class="math display">\[V(t) = \left(1 + a(1 -
+\beta)t\right)^{\frac{1}{1 - \beta}}, \qquad t(V) = \frac{V^{1 - \beta}
+- 1}{a(1 - \beta)}.\]</span></p>
+</div>
+<div id="step-1-write-the-two-functions" class="section level2">
+<h2>Step 1: Write the Two Functions</h2>
+<p>A growth law is a pair of R functions: the size at a given age,
+<code>V(t)</code>, and its inverse, the age at a given size,
+<code>t(V)</code>. Both must:</p>
+<ul>
+<li>have the signature
+<code>function(x, param, birth_time = NA, t_diag = NA)</code>, where
+<code>x</code> is the age of the tumor (days since its birth) for the
+growth function and its size (cells) for the inverse;</li>
+<li>be <strong>vectorised</strong> in <code>x</code>;</li>
+<li>read the parameters from <code>param</code>, which holds the
+parameters of the submodel in the order of its
+<code>ParameterObject</code> (below: <code>param[1]</code> is
+<code>a</code>, <code>param[2]</code> is <code>beta</code>), whatever
+their position in the parameter vector of the full model.</li>
+</ul>
+<p><code>birth_time</code> (simulation time of the tumor’s birth) and
+<code>t_diag</code> (simulation time of the diagnosis) let a law depend
+on absolute time, e.g. a treatment starting at diagnosis; a law that
+does not need them ignores them, as here.</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a>growth_power <span class="ot">&lt;-</span> <span class="cf">function</span>(x, param, <span class="at">birth_time =</span> <span class="cn">NA</span>, <span class="at">t_diag =</span> <span class="cn">NA</span>) {</span>
+<span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a>  a <span class="ot">&lt;-</span> param[<span class="dv">1</span>]</span>
+<span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a>  beta <span class="ot">&lt;-</span> param[<span class="dv">2</span>]</span>
+<span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a>  (<span class="dv">1</span> <span class="sc">+</span> a <span class="sc">*</span> (<span class="dv">1</span> <span class="sc">-</span> beta) <span class="sc">*</span> x)<span class="sc">^</span>(<span class="dv">1</span> <span class="sc">/</span> (<span class="dv">1</span> <span class="sc">-</span> beta))</span>
+<span id="cb2-5"><a href="#cb2-5" tabindex="-1"></a>}</span>
+<span id="cb2-6"><a href="#cb2-6" tabindex="-1"></a></span>
+<span id="cb2-7"><a href="#cb2-7" tabindex="-1"></a>time_power <span class="ot">&lt;-</span> <span class="cf">function</span>(x, param, <span class="at">birth_time =</span> <span class="cn">NA</span>, <span class="at">t_diag =</span> <span class="cn">NA</span>) {</span>
+<span id="cb2-8"><a href="#cb2-8" tabindex="-1"></a>  a <span class="ot">&lt;-</span> param[<span class="dv">1</span>]</span>
+<span id="cb2-9"><a href="#cb2-9" tabindex="-1"></a>  beta <span class="ot">&lt;-</span> param[<span class="dv">2</span>]</span>
+<span id="cb2-10"><a href="#cb2-10" tabindex="-1"></a>  (x<span class="sc">^</span>(<span class="dv">1</span> <span class="sc">-</span> beta) <span class="sc">-</span> <span class="dv">1</span>) <span class="sc">/</span> (a <span class="sc">*</span> (<span class="dv">1</span> <span class="sc">-</span> beta))</span>
+<span id="cb2-11"><a href="#cb2-11" tabindex="-1"></a>}</span></code></pre></div>
+<p>The model relies on three properties that the package does not check:
+the tumor starts from one cell, its size increases with age, and the two
+functions are inverse of each other. Check them before going
+further:</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a>param <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="at">a =</span> <span class="fl">0.05</span>, <span class="at">beta =</span> <span class="fl">0.9</span>)</span>
+<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a>ages <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="dv">0</span>, <span class="dv">100</span>, <span class="dv">1000</span>, <span class="dv">3000</span>)</span>
+<span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a></span>
+<span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a><span class="fu">growth_power</span>(ages, param)                          <span class="co"># starts at 1 cell, increasing</span></span>
+<span id="cb3-5"><a href="#cb3-5" tabindex="-1"></a><span class="co">#&gt; [1] 1.000000e+00 5.766504e+01 6.046618e+07 1.099512e+12</span></span>
+<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a><span class="fu">time_power</span>(<span class="fu">growth_power</span>(ages, param), param)       <span class="co"># gives back the ages</span></span>
+<span id="cb3-7"><a href="#cb3-7" tabindex="-1"></a><span class="co">#&gt; [1]    0  100 1000 3000</span></span></code></pre></div>
+<p><strong>Define the functions at the top level of your
+script.</strong> They are looked up by name in the global environment
+when the model is built (<code>package = &quot;&quot;</code> below): a function
+defined inside another function is not found. After redefining a
+function, rebuild the model.</p>
+</div>
+<div id="step-2-wrap-them-in-a-submodel" class="section level2">
+<h2>Step 2: Wrap Them in a Submodel</h2>
+<p><code>FunctionImpl()</code> points to a function by name,
+<code>ModelFunction()</code> declares its number of parameters, and
+<code>GrowthSubModel()</code> puts together the two functions and the
+<code>ParameterObject</code> that names the parameters, gives their
+position in the parameter vector of the model (<code>idx</code>) and
+their status (<code>&quot;optim.log&quot;</code>: estimated on the log scale,
+<code>&quot;fixed&quot;</code>: not estimated). A small constructor keeps the
+indices as an argument:</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a>Growth_Power <span class="ot">&lt;-</span> <span class="cf">function</span>(idx) {</span>
+<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a>  <span class="fu">GrowthSubModel</span>(</span>
+<span id="cb4-3"><a href="#cb4-3" tabindex="-1"></a>    <span class="at">name =</span> <span class="st">&quot;Power growth&quot;</span>,</span>
+<span id="cb4-4"><a href="#cb4-4" tabindex="-1"></a>    <span class="at">parameters =</span> <span class="fu">ParameterObject</span>(</span>
+<span id="cb4-5"><a href="#cb4-5" tabindex="-1"></a>      <span class="at">names =</span> <span class="fu">c</span>(<span class="st">&quot;a&quot;</span>, <span class="st">&quot;beta&quot;</span>),</span>
+<span id="cb4-6"><a href="#cb4-6" tabindex="-1"></a>      <span class="at">idx =</span> idx,</span>
+<span id="cb4-7"><a href="#cb4-7" tabindex="-1"></a>      <span class="at">type =</span> <span class="fu">c</span>(PARAM_TYPE_OWNED, PARAM_TYPE_OWNED),</span>
+<span id="cb4-8"><a href="#cb4-8" tabindex="-1"></a>      <span class="at">status =</span> <span class="fu">c</span>(PARAM_STATUS_OPTIM_LOG, PARAM_STATUS_FIXED)</span>
+<span id="cb4-9"><a href="#cb4-9" tabindex="-1"></a>    ),</span>
+<span id="cb4-10"><a href="#cb4-10" tabindex="-1"></a>    <span class="at">growth_f =</span> <span class="fu">ModelFunction</span>(</span>
+<span id="cb4-11"><a href="#cb4-11" tabindex="-1"></a>      <span class="at">name =</span> <span class="st">&quot;Power growth&quot;</span>,</span>
+<span id="cb4-12"><a href="#cb4-12" tabindex="-1"></a>      <span class="at">parameters_number =</span> <span class="dv">2</span><span class="dt">L</span>,</span>
+<span id="cb4-13"><a href="#cb4-13" tabindex="-1"></a>      <span class="at">result_dim =</span> <span class="dv">1</span><span class="dt">L</span>,</span>
+<span id="cb4-14"><a href="#cb4-14" tabindex="-1"></a>      <span class="at">extra_args =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb4-15"><a href="#cb4-15" tabindex="-1"></a>      <span class="at">f =</span> <span class="fu">FunctionImpl</span>(<span class="at">symbol =</span> <span class="st">&quot;growth_power&quot;</span>, <span class="at">package =</span> <span class="st">&quot;&quot;</span>, <span class="at">type =</span> <span class="st">&quot;R&quot;</span>)</span>
+<span id="cb4-16"><a href="#cb4-16" tabindex="-1"></a>    ),</span>
+<span id="cb4-17"><a href="#cb4-17" tabindex="-1"></a>    <span class="at">time_f =</span> <span class="fu">ModelFunction</span>(</span>
+<span id="cb4-18"><a href="#cb4-18" tabindex="-1"></a>      <span class="at">name =</span> <span class="st">&quot;Power time to growth&quot;</span>,</span>
+<span id="cb4-19"><a href="#cb4-19" tabindex="-1"></a>      <span class="at">parameters_number =</span> <span class="dv">2</span><span class="dt">L</span>,</span>
+<span id="cb4-20"><a href="#cb4-20" tabindex="-1"></a>      <span class="at">result_dim =</span> <span class="dv">1</span><span class="dt">L</span>,</span>
+<span id="cb4-21"><a href="#cb4-21" tabindex="-1"></a>      <span class="at">extra_args =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb4-22"><a href="#cb4-22" tabindex="-1"></a>      <span class="at">f =</span> <span class="fu">FunctionImpl</span>(<span class="at">symbol =</span> <span class="st">&quot;time_power&quot;</span>, <span class="at">package =</span> <span class="st">&quot;&quot;</span>, <span class="at">type =</span> <span class="st">&quot;R&quot;</span>)</span>
+<span id="cb4-23"><a href="#cb4-23" tabindex="-1"></a>    )</span>
+<span id="cb4-24"><a href="#cb4-24" tabindex="-1"></a>  )</span>
+<span id="cb4-25"><a href="#cb4-25" tabindex="-1"></a>}</span></code></pre></div>
+</div>
+<div id="step-3-build-the-model" class="section level2">
+<h2>Step 3: Build the Model</h2>
+<p>The primary tumor (PT) and the metastases follow the same law with
+the same parameters: the PT owns <code>a</code> and <code>beta</code>,
+and the metastases share them (<code>type = &quot;shared&quot;</code>, status
+<code>NA</code>, as in <code>vignette(&quot;custom-models&quot;)</code>).
+Dissemination is a power law <span class="math inline">\(d(V) = \mu
+V^\gamma\)</span>, with <span class="math inline">\(\gamma =
+2/3\)</span> fixed. As in the data, the PT is removed at diagnosis
+(<code>with_resection()</code>), so it stops seeding metastases.</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a>pt_growth <span class="ot">&lt;-</span> <span class="fu">Growth_Power</span>(<span class="at">idx =</span> <span class="fu">c</span>(<span class="dv">1</span>, <span class="dv">2</span>))</span>
+<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a></span>
+<span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a>meta_growth <span class="ot">&lt;-</span> <span class="fu">Growth_Power</span>(<span class="at">idx =</span> <span class="fu">c</span>(<span class="dv">1</span>, <span class="dv">2</span>))</span>
+<span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a>meta_growth<span class="sc">$</span>parameters<span class="sc">$</span>type[] <span class="ot">&lt;-</span> PARAM_TYPE_SHARED</span>
+<span id="cb5-5"><a href="#cb5-5" tabindex="-1"></a>meta_growth<span class="sc">$</span>parameters<span class="sc">$</span>status[] <span class="ot">&lt;-</span> <span class="cn">NA</span></span>
+<span id="cb5-6"><a href="#cb5-6" tabindex="-1"></a></span>
+<span id="cb5-7"><a href="#cb5-7" tabindex="-1"></a><span class="co"># Parameters: a, beta, mu, gamma</span></span>
+<span id="cb5-8"><a href="#cb5-8" tabindex="-1"></a>model <span class="ot">&lt;-</span> <span class="fu">ModelObject</span>(</span>
+<span id="cb5-9"><a href="#cb5-9" tabindex="-1"></a>  <span class="at">name =</span> <span class="st">&quot;Power growth model&quot;</span>,</span>
+<span id="cb5-10"><a href="#cb5-10" tabindex="-1"></a>  <span class="at">pt_growth =</span> <span class="fu">as.GrowthPT</span>(pt_growth),</span>
+<span id="cb5-11"><a href="#cb5-11" tabindex="-1"></a>  <span class="at">meta_growth =</span> <span class="fu">as.GrowthMeta</span>(meta_growth),</span>
+<span id="cb5-12"><a href="#cb5-12" tabindex="-1"></a>  <span class="at">dissemination =</span> <span class="fu">DissModel_Gamma</span>(<span class="at">idx =</span> <span class="fu">c</span>(<span class="dv">3</span>, <span class="dv">4</span>)),</span>
+<span id="cb5-13"><a href="#cb5-13" tabindex="-1"></a>  <span class="at">initial_param =</span> <span class="fu">c</span>(<span class="fl">0.05</span>, <span class="fl">0.9</span>, <span class="fl">1e-8</span>, <span class="dv">2</span><span class="sc">/</span><span class="dv">3</span>),</span>
+<span id="cb5-14"><a href="#cb5-14" tabindex="-1"></a>  <span class="at">data =</span> breast_fitting</span>
+<span id="cb5-15"><a href="#cb5-15" tabindex="-1"></a>)</span>
+<span id="cb5-16"><a href="#cb5-16" tabindex="-1"></a>model <span class="ot">&lt;-</span> <span class="fu">set_param_optim</span>(model, <span class="at">dissemination =</span> <span class="fu">list</span>(<span class="at">gamma =</span> <span class="st">&quot;fixed&quot;</span>))</span>
+<span id="cb5-17"><a href="#cb5-17" tabindex="-1"></a>model <span class="ot">&lt;-</span> <span class="fu">with_resection</span>(model, <span class="at">target =</span> <span class="st">&quot;pt&quot;</span>, <span class="at">t_resection_value =</span> <span class="dv">0</span>)</span>
+<span id="cb5-18"><a href="#cb5-18" tabindex="-1"></a></span>
+<span id="cb5-19"><a href="#cb5-19" tabindex="-1"></a><span class="fu">print</span>(model)</span>
+<span id="cb5-20"><a href="#cb5-20" tabindex="-1"></a><span class="co">#&gt; &lt;ModelObject&gt; &#39;Power growth model&#39;</span></span>
+<span id="cb5-21"><a href="#cb5-21" tabindex="-1"></a><span class="co">#&gt; PT growth: &#39;Power growth with resection&#39;</span></span>
+<span id="cb5-22"><a href="#cb5-22" tabindex="-1"></a><span class="co">#&gt;  a (optim.log, [-Inf - Inf]) = 5e-02</span></span>
+<span id="cb5-23"><a href="#cb5-23" tabindex="-1"></a><span class="co">#&gt;  beta (fixed) = 9e-01</span></span>
+<span id="cb5-24"><a href="#cb5-24" tabindex="-1"></a><span class="co">#&gt;  t_resection (fixed) = 0e+00</span></span>
+<span id="cb5-25"><a href="#cb5-25" tabindex="-1"></a><span class="co">#&gt; meta growth: &#39;Power growth&#39;</span></span>
+<span id="cb5-26"><a href="#cb5-26" tabindex="-1"></a><span class="co">#&gt;  a (shared) = 5e-02</span></span>
+<span id="cb5-27"><a href="#cb5-27" tabindex="-1"></a><span class="co">#&gt;  beta (shared) = 9e-01</span></span>
+<span id="cb5-28"><a href="#cb5-28" tabindex="-1"></a><span class="co">#&gt; dissemination: &#39;Power-law dissemination (V^gamma)&#39;</span></span>
+<span id="cb5-29"><a href="#cb5-29" tabindex="-1"></a><span class="co">#&gt;  mu (optim.log, [-Inf - Inf]) = 1.000e-08</span></span>
+<span id="cb5-30"><a href="#cb5-30" tabindex="-1"></a><span class="co">#&gt;  gamma (fixed) = 6.667e-01</span></span>
+<span id="cb5-31"><a href="#cb5-31" tabindex="-1"></a><span class="co">#&gt; Data: 1 PT obs, 14 meta obs (14 metastases)</span></span></code></pre></div>
+<p>The model works like a built-in one. For instance, the predicted
+metastases 3 years after diagnosis:</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a>sizes <span class="ot">&lt;-</span> <span class="fu">meta_distrib</span>(model, <span class="at">t =</span> <span class="dv">1095</span>, <span class="at">panel_width =</span> <span class="dv">5</span>)</span>
+<span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a><span class="fu">length</span>(sizes)                            <span class="co"># number of metastases</span></span>
+<span id="cb6-3"><a href="#cb6-3" tabindex="-1"></a><span class="co">#&gt; [1] 10</span></span>
+<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a><span class="fu">summary</span>(<span class="fu">cell2diam</span>(sizes))                <span class="co"># diameters (mm)</span></span>
+<span id="cb6-5"><a href="#cb6-5" tabindex="-1"></a><span class="co">#&gt;    Min. 1st Qu.  Median    Mean 3rd Qu.    Max. </span></span>
+<span id="cb6-6"><a href="#cb6-6" tabindex="-1"></a><span class="co">#&gt;   6.433   7.552   9.195  10.427  11.996  19.186</span></span></code></pre></div>
+</div>
+<div id="step-4-set-the-parameter-bounds-before-fitting" class="section level2">
+<h2>Step 4: Set the Parameter Bounds Before Fitting</h2>
+<p><strong>Every parameter starts with bounds
+<code>[-Inf, Inf]</code></strong>, in the built-in models as in
+user-built ones (see the <code>print()</code> above). A fit with these
+bounds fails as soon as a parameter is estimated on the log scale (here
+<code>a</code> and <code>mu</code>), since <span class="math inline">\(\log(-\infty)\)</span> is undefined:</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a><span class="fu">fit_csd_fixed_t</span>(model, <span class="at">time =</span> <span class="dv">1095</span>, <span class="at">panel_width =</span> <span class="dv">5</span>)</span>
+<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a><span class="co">#&gt; Error in `fit.ModelObject()`:</span></span>
+<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a><span class="co">#&gt; ! Invalid bounds for a parameter optimised on the log scale</span></span>
+<span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a><span class="co">#&gt; ✖ &quot;a&quot; and &quot;mu&quot; are optimised with status &quot;optim.log&quot;, which needs bounds &gt;= 0,</span></span>
+<span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a><span class="co">#&gt;   but have bounds &quot;[-Inf, Inf]&quot; and &quot;[-Inf, Inf]&quot;</span></span>
+<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a><span class="co">#&gt; ℹ The default bounds are [-Inf, Inf]. Set them with `set_param_bounds()` before</span></span>
+<span id="cb7-7"><a href="#cb7-7" tabindex="-1"></a><span class="co">#&gt;   fitting, e.g. `set_param_bounds(model, dissemination = list(mu = c(1e-12,</span></span>
+<span id="cb7-8"><a href="#cb7-8" tabindex="-1"></a><span class="co">#&gt;   1e-6)))`</span></span>
+<span id="cb7-9"><a href="#cb7-9" tabindex="-1"></a><span class="co">#&gt; ℹ Finite bounds on every optimised parameter are recommended (and required for</span></span>
+<span id="cb7-10"><a href="#cb7-10" tabindex="-1"></a><span class="co">#&gt;   `n_starts &gt; 1`)</span></span></code></pre></div>
+<p>So, before any fit (<code>fit_csd()</code>,
+<code>fit_csd_fixed_t()</code>,
+<code>fit_wasserstein_fixed_t()</code>):</p>
+<ul>
+<li>a parameter with status <code>&quot;optim.log&quot;</code> needs bounds <span class="math inline">\(\geq 0\)</span>;</li>
+<li>a parameter with status <code>&quot;optim.logit&quot;</code> or
+<code>&quot;optim.probit&quot;</code> needs finite bounds (checked as soon as the
+status is set);</li>
+<li>finite bounds on <strong>every</strong> estimated parameter are
+recommended: an unbounded parameter can drift to values that make no
+biological sense;</li>
+<li>a multi-start fit (<code>opts = list(n_starts = ...)</code>) draws
+its starting points within the bounds, which must then all be
+finite.</li>
+</ul>
+<p>Bounds are given on the natural scale, through the submodel that owns
+the parameter (<code>pt</code> for <code>a</code> and <code>beta</code>,
+which the metastases share). Here <code>beta</code> is estimated too,
+between surface-limited and nearly exponential growth:</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a>model <span class="ot">&lt;-</span> <span class="fu">set_param_optim</span>(model, <span class="at">pt =</span> <span class="fu">list</span>(<span class="at">beta =</span> <span class="st">&quot;optim&quot;</span>))</span>
+<span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a>model <span class="ot">&lt;-</span> <span class="fu">set_param_bounds</span>(</span>
+<span id="cb8-3"><a href="#cb8-3" tabindex="-1"></a>  model,</span>
+<span id="cb8-4"><a href="#cb8-4" tabindex="-1"></a>  <span class="at">pt =</span> <span class="fu">list</span>(<span class="at">a =</span> <span class="fu">c</span>(<span class="fl">0.01</span>, <span class="dv">100</span>), <span class="at">beta =</span> <span class="fu">c</span>(<span class="fl">0.5</span>, <span class="fl">0.95</span>)),</span>
+<span id="cb8-5"><a href="#cb8-5" tabindex="-1"></a>  <span class="at">dissemination =</span> <span class="fu">list</span>(<span class="at">mu =</span> <span class="fu">c</span>(<span class="fl">1e-12</span>, <span class="fl">1e-6</span>))</span>
+<span id="cb8-6"><a href="#cb8-6" tabindex="-1"></a>)</span>
+<span id="cb8-7"><a href="#cb8-7" tabindex="-1"></a></span>
+<span id="cb8-8"><a href="#cb8-8" tabindex="-1"></a><span class="fu">get_param_bounds</span>(model)</span>
+<span id="cb8-9"><a href="#cb8-9" tabindex="-1"></a><span class="co">#&gt; $lower</span></span>
+<span id="cb8-10"><a href="#cb8-10" tabindex="-1"></a><span class="co">#&gt;     1     2     3 </span></span>
+<span id="cb8-11"><a href="#cb8-11" tabindex="-1"></a><span class="co">#&gt; 1e-02 5e-01 1e-12 </span></span>
+<span id="cb8-12"><a href="#cb8-12" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb8-13"><a href="#cb8-13" tabindex="-1"></a><span class="co">#&gt; $upper</span></span>
+<span id="cb8-14"><a href="#cb8-14" tabindex="-1"></a><span class="co">#&gt;       1       2       3 </span></span>
+<span id="cb8-15"><a href="#cb8-15" tabindex="-1"></a><span class="co">#&gt; 1.0e+02 9.5e-01 1.0e-06 </span></span>
+<span id="cb8-16"><a href="#cb8-16" tabindex="-1"></a><span class="co">#&gt; </span></span>
+<span id="cb8-17"><a href="#cb8-17" tabindex="-1"></a><span class="co">#&gt; $idx</span></span>
+<span id="cb8-18"><a href="#cb8-18" tabindex="-1"></a><span class="co">#&gt; [1] 1 2 3</span></span></code></pre></div>
+<p>The population fits of <strong>metamatspop</strong> do not use these
+bounds: there, the population distribution of each parameter replaces
+them.</p>
+</div>
+<div id="step-5-fit" class="section level2">
+<h2>Step 5: Fit</h2>
+<div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a>fitted <span class="ot">&lt;-</span> <span class="fu">fit_csd_fixed_t</span>(model, <span class="at">time =</span> <span class="dv">1095</span>, <span class="at">panel_width =</span> <span class="dv">5</span>)</span>
+<span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a></span>
+<span id="cb9-3"><a href="#cb9-3" tabindex="-1"></a><span class="fu">print</span>(fitted)</span>
+<span id="cb9-4"><a href="#cb9-4" tabindex="-1"></a><span class="co">#&gt; &lt;ModelObject&gt; &#39;Power growth model&#39;</span></span>
+<span id="cb9-5"><a href="#cb9-5" tabindex="-1"></a><span class="co">#&gt; PT growth: &#39;Power growth with resection&#39;</span></span>
+<span id="cb9-6"><a href="#cb9-6" tabindex="-1"></a><span class="co">#&gt;  a (optim.log, [0.01 - 100]) = 3.626e-02</span></span>
+<span id="cb9-7"><a href="#cb9-7" tabindex="-1"></a><span class="co">#&gt;  beta (optim, [0.5 - 0.95]) = 8.945e-01</span></span>
+<span id="cb9-8"><a href="#cb9-8" tabindex="-1"></a><span class="co">#&gt;  t_resection (fixed) = 0.000e+00</span></span>
+<span id="cb9-9"><a href="#cb9-9" tabindex="-1"></a><span class="co">#&gt; meta growth: &#39;Power growth&#39;</span></span>
+<span id="cb9-10"><a href="#cb9-10" tabindex="-1"></a><span class="co">#&gt;  a (shared) = 3.626e-02</span></span>
+<span id="cb9-11"><a href="#cb9-11" tabindex="-1"></a><span class="co">#&gt;  beta (shared) = 8.945e-01</span></span>
+<span id="cb9-12"><a href="#cb9-12" tabindex="-1"></a><span class="co">#&gt; dissemination: &#39;Power-law dissemination (V^gamma)&#39;</span></span>
+<span id="cb9-13"><a href="#cb9-13" tabindex="-1"></a><span class="co">#&gt;  mu (optim.log, [1e-12 - 1e-06]) = 8.038e-09</span></span>
+<span id="cb9-14"><a href="#cb9-14" tabindex="-1"></a><span class="co">#&gt;  gamma (fixed) = 6.667e-01</span></span>
+<span id="cb9-15"><a href="#cb9-15" tabindex="-1"></a><span class="co">#&gt; Data: 1 PT obs, 14 meta obs (14 metastases)</span></span>
+<span id="cb9-16"><a href="#cb9-16" tabindex="-1"></a>fitted<span class="sc">$</span>fit_info<span class="sc">$</span>converged</span>
+<span id="cb9-17"><a href="#cb9-17" tabindex="-1"></a><span class="co">#&gt; [1] TRUE</span></span></code></pre></div>
+<p>Predicted against observed metastases at 3 years:</p>
+<div class="sourceCode" id="cb10"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" tabindex="-1"></a><span class="fu">plot_meta_distrib</span>(fitted, <span class="at">time =</span> <span class="dv">1095</span>, <span class="at">panel_width =</span> <span class="dv">5</span>)</span></code></pre></div>
+<p><img role="img" src="data:image/png;base64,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DRvsiy++sFdeeSXX+RQmrwsXLnT51kF0XOUlOf3888/2+uuvm7bNLyWe/7p16+z999+377//PsfTZs2aZdOmTcuxLPFBXnlM3E7nKsdFixYlLs51X6Xnes188skntmbNmlzrWYAAAggggAACWymgqTjDnPr06aOpRGPr16/PlY1NmzbFvHZ67s9f6QUUsVNPPTXmVdfHvCDVPbdGjRoxrzrWbeJV6btlzzzzjP+UmBc0umW77bZbfJnu9O/fP7bTTjvFl3322WexnXfe2W3r79trgxrzSmTj27Ro0SJ2zjnnxNq0aeO28wLkmNdUIL4+8Y4XWMWOOeaYmNeGNX6uAwcOjHnNCmJeFbjb9LHHHnP7ueuuu9ytLMaMGePWeUGgOz8t88/n0EMPjXklxW59YfLqtZeMH0f79UqX3b6Un4MOOijWo0ePHOsHDBgQ86q73Tap/k2cONFtP2HChFjVqlXjz/3nP/8Z89qZxjp06BBf5lXxx7xAOsdu8sujNpavHGXgO3il426/l19+eXx/8r700ktjZcuWdX96jdSsWTP26KOPxrfx2n+653399dfxZdxBAAEEEEAAgYIJqOQs1CmvAFRBjYKkY489Np7HwYMHxypUqBC75557YgpGvdKwWL9+/dx2kydPdsFKnTp1YmeccUb8OX7QoYBE2yspqKpfv35M+1PySiRjdevWjbVr1y6m/SiY8UrzYl7b1NghhxzittE/BaAVK1aMHX300bHx48fHxo0bF1+XfEeBarVq1WJPP/20O6+vvvrKBZ/KU3IA6nUIit19992x22+/Pfb777/H5syZ44KnAw88MOaVILrne6WyMQW8e++9d8wrqS1UXr1S39hZZ53lgmIFiF4JpjttP6A+8sgjY15JbMxrKxnr1auXc500aVJy1uKP/QBUPwKee+65mFe6Gxs6dKh7nteRzP1Y+O6772IK7hs2bBjbdddd488NkkdtPGjQIBfc6keFgtFPP/00pmBWjokBqFdi7pYNGzbM+XklpjGvTatbpmup5L8WCEAdB/8QQAABBBAolEBkAlCVRqq0TX99+/Z1pXEKGL3ORy4Yko6CGy1TYJeYVFLaunXrWNu2bd3i3r175yjZ1OOOHTu6QEQBk5JXJewee1W17rFfovbaa6+5x/6/2267zW333nvvuUUKQFWq5gdu/nbJt141sHue9puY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tmyZlS0buBwhVBR6LyppCMA1a9aE6twLerLKnz/LYEGfG4bt9Z4sLd8fGtUnqp8LYXgtJJ5joABUQzBVqFDBKleu7J67884724cffmitW7e2/fbbz4YNG5a4z2K7X7FiRdtmm22K7XhFfaAwnfuiRYusUqVKVqtWraJmKDX7U8CiL70wXZeC4q1YscJ9EUQ5j2ompHwqj1H9otEPf71eVRBQvnygj/GCvlRKfHv9WFq8eLGrcfO/e0r8pDJwAhraUN+x1atXz8DeS8cudR31fR3l74/SIR2uswj001nB5+67724jRoxwv0bbt29vTz31lKnESLMjNW3aNFy55mwRQAABBBBAAAEESkwg8E/nu+++24466ig3G5I6He21117uF5uK1p9//vkSywAHRgABBBBAAAEEEAiXQOAAdJ999rG5c+e6diqqKvjiiy/s9ddft8MOO8zNDx+ubHO2CCCAAAIIIIAAAiUlEKgKXienQFONpP12KhoDdMCAAfbOO+9Y7969S+r8OS4CCCCAAAIIIIBAyATyLAHVNJtvvPGGy9IHH3xgo0aNindE0kJVv0+aNMlatmwZsmxzuggggAACCCCAAAIlJZBnANqiRQu74IIL3FBL6nD00ksvWbly5eLnqs5JO+20k1122WXxZdxBAAEEEEAAAQQQQCAvgTwD0Lp167rhlrSDo48+2p544ol4FXxeO2UdAggggAACCCCAAALpBAK3AVVVu6rh/cFyR48ebd27d7eHHnoo3b5ZjgACCCCAAAIIIIBALoHAAejll19uRx55pGnQXJWEXnrppW5ngwYNsokTJ+baMQsQQAABBBBAAAEEEEglEDgAHTt2rBt0vkmTJjZu3Djr1q2bTZ482a655hqbMGFCqn2zDAEEEEAAAQQQQACBXAKBAlBN+ab5eDt27Ghr1661d99913r27Ol21rx5c1uyZEmuHbMAAQQQQAABBBBAAIFUAnl2QvKfUKdOHTdX7ZQpU1wVvNqBdu3a1TRXr6rfDz74YH9TbhFAAAEEEEAAAQQQyFMgUABapkwZUxvQLl262JYtW+y8886zBg0aWI8ePUxjhQ4dOjTPg7ASAQQQQAABBBBAAAFfIFAAqo3V6ejwww+3devW2b777uueP3jwYHe/WrVq/v64RQABBBBAAAEEslJgxYoVVrNmzazMe0EzHagNqL/TVq1a2Q477GBz5syx2bNnm6bjnDVrlpsT3t+GWwQQQAABBBBAINsEzj33XBszZky2ZbvQ+Q0cgD722GNWr149a9y4sTVt2tT9aaakvfbay55++ulCnwBPRAABBBBAAAEEwi6gJomk4AKBq+AvvvhiO+6446xv376uB7zmiJ82bZrdcMMN7i/4IdkSAQQQQAABBBCIjsDNN9/saoY1PKWmLFeBnUYPGjJkSDyTc+fOtZEjR5om8nn00UddQZ5qkd966y1r27at9evXz9q0aRPf/ssvv7S77rrL1Trvsssudskll9j2228fXx/2O4FKQJcvX24LFixwcIcccoiDrV27tuuMpLnir7/++rA7cP4IIIAAAggggEChBHbeeWdTfxg1U1SwWL16dbvssstMbUL99Mgjj5iCSrURfe2111zAqZGEevXqZd98840bUeiPP/5wm7/99tt2wAEH2KpVq+z44493Hb7btWtn8+bN83cX+ttAAWjVqlWtQoUKVrlyZZdhQX/44Yfu/n777edgQi9BBhBAAAEEEEAAgUIIaHIelXruvffebppyjRKkmOmZZ56J702T+KiU008a0lKxlGqWX3rpJRe0+gV6F110kev4PX78eDv99NPt448/dv1u/PX+PsJ8GygAVfC5++6724gRI1yRcvv27e2pp56yjRs3utmR1CaUhAACCCCAAAIIIGAu+DzppJNM/WeUFECqCl6lnX469NBDrXz5v1tCdu7c2T777DNbv369ffXVV+5WIxD5f6ra//TTT/2nh/7275znk5W7777bjjrqKDcbkqJxdT5SEfPmzZvt+eefz+fZrEYAAQQQQAABBLJHoH///rb//vubqtVV+qkYaptttokD7LTTTvH7uqN1q1evdtX2GnNdMVbZsn+XEx522GGmiYGikgIHoPvss4+L3lVkLJQvvvjCDb8kEM0PT0IAAQQQQAABBBD4fwHFTepUpJGCnn32WXvggQdy0KidZ2JS5+4999zTVeWrnag6HCVWub/++uuuOWTic8J8/+/QOp9cKND0g09tqjFABwwYYO+884717t07n2ezGgEEEEAAAQQQiK5A3bp17bvvvnNTlvu5VCnoqFGjTDNKajbJxKRq9oceesjWrl3rbtVB6ZRTTnGbDBw40JWaqoZZNc3vv/++a1u6ZMmSxF2E+n6eJaAa00oRudIHH3zgEP2OSFomlEmTJlnLli31kIQAAggggAACCGSlgDoeaYZIBYu//fabM/j3v//t2nCef/75Odp7amXHjh3tuuuus7POOsu23XZbGzt2rHXq1Mk9T31u1ANew1+qnWj9+vVNw2GqR3xUUp4BqAaa1zBLahCrDkfqpaVGsH5S5yS1YdBQAyQEEEAAAQQQQCBbBRRInnrqqbZp06Y4gUo+1Y7ztNNOiy/z72hEIVXDq42oqtu1rZ+qVKlid955p9166622cOFCa9Sokb8qMrd5BqAqTvaHWzr66KPtiSeecO0/I5N7MoIAAggggAACCBSRQMWKFU1/Gv/z+++/tzvuuMM6dOhgCjbTJY0dmi6poC+Kwafym2cAmghCT/dEDe4jgAACCCCAAAKpBdRWUz3gVZOszkPJSZP51KhRI3lxVj0OHIBKRQ1lNc3UDz/84DogaUR+9dhKHCYgq/TILAIIIIAAAgggkCTQrFkzW7NmTXwCn6TVroNR8rJsexw4AFXPrsMPP9xNyanxqTSe1fDhw03TdGp4gQYNGmSbHflFAAEEEEAAAQRSCiR22k65QZYvDDwMkxrQal7SRYsWWePGjR3bww8/7Eo/NVUUCQEEEEAAAQQQQACBIAKBAlAVI0+bNs2uueYa0+CoftKwABpy4OWXX/YXcYsAAggggAACCCCAQJ4CgQJQjUGldp6aIio5zZw5kzagySg8RgABBBBAAAEEEEgrECgA1ZACnTt3tiFDhtj06dPdzlQqqmGZNHBq165d0x5AKzSY6ieffJLjL90TZs2a5XqMRWm0/3R5ZTkCCCCAAAIIIJCNAoE7Id13333Ws2dP23fffd1gqQcffLAbnL5Xr142aNCgPO0UtGpAVQ1H4CcNT5CcNOCqSlQ1s9Jdd93lxs/SlJ8kBBBAAAEEEECgNAskDiRfVOcZi8WKalelbj+BA1CN0q9SzClTprjBVVUq2r59e/eXX65+/PFH00D2/hynqbafPXu22/fTTz/tqvQnTJhgjz/+uA0bNizV5ixDAAEEEEAAAQQQCKlAoCp4P28bNmxwpZ9NmzY1jdy/ePFiN1f8jBkz/E1S3ioArV69uquyV2loqoj+l19+sXbt2sXbk2p80W+//Tbl/liIAAIIIIAAAgggEF6BwCWgt99+uxv3c+XKlblye/zxx9uTTz6Za7m/QAGokqrdH330UZs4caKNHj3aX+1u58+fb7Vq1YovU2/7P//8M/441Z1169bZX3/9lWpVKJYpz2FKaverv6insF2XwlyPbMjjggULCkMTqueoECDqKcyf8UGvjb5XU323Bn1+GLbT/Oil4ftDY5Znoqo8DNegtJ1joABUA8/fdNNNdsMNN9jJJ59s1apVy5GP/C7mgw8+aJp2Sj3pNYB99+7d7ffff88xv2m5cuVs8+bN8f3qxVqlSpX441R31Ds/zFNZhenc1ZFM3lEeWNf/cKxatWqql1sklulHm95bqpGIalJNzfr1610e8/tsCquBrqFmptNncVRnotP3jkZe0feAPnuimhR4VqpUyc0fHtU86jrqOz7K3x9RvXaZzFegd7U+0NUrvUePHgUO+PTcOXPm2DbbbOPyobajGj9UpRONGjWK561evXqWWJW/dOlSa9iwYXx9qjv6UArzF2mYzl3BWYUKFULtneo1lLhMr1U1DwnTdUk8/yD39aWuvyjnUV92UQ9AlT8FoPqxFNXgTEG2rqWCligHLgpA9b0Y5fekXqtR//4I8vnLNjkFArUB1Zu/T58+pl7qfilRzt2kf6QX3S233OI6MGkrTempqnV1YFJS5yOVyuyzzz72zTff2G+//eZKaF544QXX495txD8EEEAAAQQQQACByAgEKgFVbq+88krbdddd7e67787RWUjrOnXqZCNHjtTdXElVYOeff75pGCf9qc3SpZdeGv/VPnDgQBs1apTtvvvudsYZZ9iAAQNcaWmTJk2sd+/eufbHAgQQQAABBBBAAIH/F1CBnd+uXwWGql3u2LFj4OY5KqHOr8ljJqwDB6AaRklV4l26dLE6derkOJe2bdvmeJz8YK+99rJ7773Xli9f7qbyTGyX9corr8Q3P/LII93+/eqz+AruIIAAAggggAACCOQSUB8dNePQGOrqr/HVV1+5PjXvv/++1a1bN9f2iQtUQNihQwc75phjEhcXy/1AAagypPaZGhapTZs2hT6xxF7u6XaiKnv9kRBAAAEEEEAAAQTyFzjttNPspJNOchuqQ/e///1vO+ecc0xjqitp2a+//ur6ADRr1szVQqvkU3GdmkSq4E+d4VJt53aQgX+BAlA1jlaVuE6WhAACCCCAAAIIIFA6BTTiwHnnnWeHHHKICzjV90bDZTZu3NhV1SuWmzp1qr399tv25Zdfuk7mivG22267lNv5nciLOreBAlAd9Oqrr7Zjjz3WLrroItNA9IntBXTSah9KQgABBBBAAAEEEChZAU3mo1JNjUL07rvv2oUXXmgqJVVSp++33nrLBZsPP/ywnXrqqabp1TUFerrtMpGbwAHo4MGDXRvOc889N9d55DcQfa4nsAABBBBAAAEEEEAgIwIq5fSHFVRnb/W3GT58uCvx1ORAGn0oOQXdLvl5hX0cOABduHBhyik0dWAV95IQQAABBBBAAAEESl7go48+ch3HNca6quO//vprV9LZr18/9zjVlOgqaAyyXVHlLtA4oDqYGqf6AwIn39JpqKguB/tBAAEEEEAAAQQKJ6CSz08++cSGDBlil1xyidvJBx984KrWNZOlYrnp06e78da1UvGc378nr+0KdzZ5PytwCWjeu2EtAggggAACCCCAQEkIaLIg9XxXgeBOO+1kqk7XEEtKF198seu/c/vtt5uGwVR7z59++smt0xBM2lZBaF7buY2L+B8BaBGDsjsEEEAAAQQQQKC4BDTeZ15Jk/r06tXLli1bFp8W3d9+0KBBbhIgjSNatmzZtNv52xflbZ5V8DfeeKOp7aeSX0RblAdnXwgggAACCCCAAAKZFVBwmW44JVXDa71SXtsV9RnmGYCOGDHC1FtKSbMgKXomIYAAAggggAACCCCwNQJ5VsFris0zzzzTDWaqLvuXX365a8CafEDN437KKackL+YxAggggAACCCCAAAK5BPIMQB9//HG7/vrr7YcffnDTM2k0/VQ93vObazTXUVmAAAIIIIAAAgggkLUCeQagrVu3tkceecTh7LHHHjZp0iSrWbNm1mKRcQQQQAABBBBAAIGtF8gzAE3c/RdffOHagN59992uRLRBgwamoFTd+dV7ioQAAggggAACCGSrQKrB3bPVIki+AwegM2bMsM6dO7te8e3atbPFixe7Se27du1qzz33nBvMNMgB2QYBBBBAAAEEEEAguwUCB6BnnHGGHXDAAXbHHXdYo0aN3LScX375pR1zzDGmwU2HDh2a3ZLkHgEEEEAAAQSyVkD9Zoo6aYD5qKY8h2HyM71mzRr79NNP7brrrnPBp5ZrNH1VwV9wwQX29ttv+5tyiwACCCCAAAIIIIBAngKBAlANTKq2DQpEk9Pq1avjc4omr+MxAggggAACCCCAAALJAoECUI2S37FjR1fNrknsFYxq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mpZTg9NHuQE1rxUEEEAAAQQQQACBohMI1AlJh+vfv7916tTJfv31V/v5559dIPrRRx/ZrFmz7Nprry26M2JPCCCAAAIIIIAAApEWCFQCqimYvv32W3v55Zdtxx13dCAakkdzjQ4bNsyNDxppJTKHAAIIIIAAAgggUGQCgUpANU+t5hz+4osvch1Ys+M0btw413IWIIAAAggggAACCCCQSiDPEtBPP/00Pvh837597ZxzznEzImncT02Ppnaht912m2kueBICCCCAAAIIIIAAAkEE8gxA+/XrZ5rpKDFdf/31pr/ENGbMGDvooIMSF3EfAQQQQAABBBBAAIGUAnkGoCoB3bJlS8onJi6M6lRwiXnkPgIIIIAAAggggEDRCOQZgFauXLlojsJeEEAAAQQQQAABBBD4n0CeAWiy0vr1610bULX/TEz169e3du3aJS7iPgIIIIAAAggggAACKQUCB6C33367DR8+3DQkU3I6/vjj7cknn0xezGMEEEAAAQQQQAABBHIJBApA1Q70pptushtuuMFOPvlkq1atWo4dlSlTJsdjHiCAAAIIIIAAAgggkE4gUAC6YcMGW7JkifXo0cM0JigJAQQQQAABBBBAAIHCCgQaiF6dkfr06WO33nqrrVmzprDH4nkIIIAAAggggAACCFigElA5XXnllbbrrrva3Xff7ToclS37d+yqOeJHjhwJJwIIIIAAAggggAAC+QoEDkCPPvpoa9iwoXXp0sXq1KmTY8dt27bN8ZgHCCCAAAIIIIAAAgikEwgUgK5atcpmzJhh3377rbVp0ybdvliOAAIIIIAAAggggEC+An/Xo+exafXq1a1Jkya2du3aPLZiFQIIIIAAAggggAAC+QsEKgHVbq6++mo79thj7aKLLrKmTZtalSpV4nvfbrvtXPvQ+ALuRFbg8ccfL1De1HmNhAACCCCAAAIIJAoEDkAHDx5sy5cvt3PPPTfx+e4+A9HnImEBAggggAACCCCAQBqBwAHowoULLRaLpdxNuXLlUi5nIQIIIIAAAggggAACyQKBA9ClS5emDUBVHZ/cMz75QDxGAAEEEEAAAQQQQEACgQNQ9X5XFXyqRBV8KhWWIYAAAggggAACCKQSCByAfvDBB7Z58+b4PlauXGmff/653XXXXXbjjTfGl3MHAQQQQAABBBBAAIG8BAIHoKkGmz/ooIPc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AAIIIIBA9ASKJQD94osvrH///vbDDz/YJZdcYs8991xKyVtvvdVuuukm0/annXaazZ07N+V2LEQAAQQQQAABBBAIr0D54jj12267zUaOHGm77767nXDCCTZgwADr1q2bVaxYMX742bNn25QpU+zpp5+2smXL2oQJE+zxxx+3YcOGxbfhDgIIIIAAAggggED4BTIegG7atMl+//13a9eundOqX7++Va1a1f744w9r2rRpXPCXX35x2yj4VNpzzz3tpZdeiq9PdWfz5s22YcOGVKtCsWzt2rWhOE+dZCwWM13LgqYw5VGvp8KmsORT11DXMiznW5jrsXHjRvc05bFMmTKF2UWpf46fx3Xr1lm5cuVK/fkW5gS3bNninqbPeL1mo5x0PaP8ntS11GdPachj5cqVI/u5ELb3SMYD0EWLFlm1atVyXPBatWrZ0qVLcwSg8+fPNy33U82aNe3PP//0H6a9LeoPptWrV6c9VroVenP16NEjRx7TbZu4vKjPPXHfed0vbB61z549e+a161zrsiGPynRJ5TMXeD4LVOugv7Ccbz7ZSbm6QoUKVr78/3+0RTWfCjpr1KjhPnOimkddXPKY8iUeuoWKAZSi/FoN3UUpBSec8QBUH5TJJUv6JaRfIYkpeTttU6VKlcRNct3Xc1SaSkIAAQQQQAABBBAIj0DGOyHVrVvXVOK2fv36uIpKP7fffvv4Y92pV6+eKxX1F2qbhg0b+g+5RQABBBBAAAEEEIiIQMYDUFWF7bfffvb88887svfff9/q1Knj/rRAnY/Ujmmfffaxb775xn777TfXVuSFF16wfffdNyLMZAMBBBBAAAEEEEDAFyjjtcnIeOvuOXPmuOGXVGWuTkZXXnmltWrVyp3D4YcfbqNGjXI95F988UW74447bJtttrEmTZq4nvN+Wy7/hLlFAAEEEEAAAQQQCLdAsQSgPtGyZcusdu3a/sOUt+oNqOr66tWrp1zPQgQQQAABBBBAAIFwCxRrABpuKs4eAQQQQAABBBBAoCgEMt4GtChOkn0ggAACCCCAAAIIREeAAHQrr+Xnn39uTzzxxFbuhaeXtMCKFStcW+QwT2xQ0oal4fhcx9JwFYrmHP773//arFmzimZn7KXEBPiOLDH6Un9gAtCtuER6Y1111VW22267bcVeSvdT3333XTvxxBPt+OOPtwceeMD8GVhK91kX7OwUtAwePNi23XbbHNPDFmwvpXtrzTx23nnn2VFHHWUjRoxws5OV7jMu+Nllw3XU+Mi33367HX300XbGGWeYRhWJYrrzzjtt+vTptsMOO0Qxey5P2fDZmg3fkZF9gRZDxghAC4nsv7Guu+66eAC6fPnyQu6tdD5tyZIldt9999nVV19tt956q/3www82aNAg++uvv0rnCRfirPyg5cADD7QBAwa4PaxatSrX5AmF2HWpesro0aOta9eu9uijj1qLFi1s4MCB9tlnn5Wqc9yak8mW6/jyyy+bOnOqdPC0005zwajeo1FKCj5nzJhht9xyi+uMqqB7zZo1UcqiZcNnazZ8R0bqRVkCmSEALST6p59+am3atHHB57Rp0+z000+37t27uy8FTSsahfT111/brrvuajvvvLM1atTIbrjhBmvevLldfvnlhZoXvjSazJs3zxYsWGDHHnus+1JQsK1pVY888khTCUUUkr7AVZWpIc80Bm/fvn1t2LBhNnz4cPv111+jkEXLhuuoC6XPncMOO8zq16/vxle+9957bcqUKTZ+/PhIXEfVsEydOtWOOeYYF3w+/PDDrvZFP55uuummyEzlmA2frdnwHRmJN10JZqKcV4V8VQkeP7SHbteunWv7qelCH3vsMVeFqyqxX375xT7++GM7+OCDQ5s3/8SVt7Fjx7pq20qVKrl5p/fff3+XP5WGRmGiAFW7r1271l577TU3EYJ+VKiKukGDBq7UVz8qNHd6mJPG3n3vvffcEGgaX1epcePGtt1227lSJgXbYR9vNxuuo66bfiyparpjx4566KYiVum9grNddtnFBaZuRUj/aaxo/ejV2NAaD/qLL76w66+/3g499FB76qmn3A+opk2bhjR3f592Nny2ZsN35N9XlHuFEtBA9KTCCXhBWKxTp04x71d6fAfetKOxbt26xRYuXBhfFuY7XgAa89pHxrySiXg2vGlSY14JRfxx2O8ob/369Yv1798/R1a80tDYk08+mWNZmB54TUJiXumnO2VvlrGY1/4z5s08liMLF154YcyrKsuxLEwPvE5jMa/JhDvlqF7HxOvh/ViKeSXYsaeffjpxccybxCPmNbPIsSzMD7z25rF//vOfsblz58az4bV3jXlNR+KPw3ZH3wn++1HnHsXP1uQ8ZsN3ZNheh6XpfKmCL1TY/v9PatmypV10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" /><!-- --></p>
+<p>The criterion can be compared with that of a built-in law fitted to
+the same data, here the Gompertz model with resection that generated
+<code>breast_fitting</code> (lower is better):</p>
+<div class="sourceCode" id="cb11"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a>gompertz <span class="ot">&lt;-</span> <span class="fu">Model_Gompertz_resection</span>(<span class="at">alpha =</span> <span class="fl">0.02</span>, <span class="at">mu =</span> <span class="fl">5e-9</span>, <span class="at">gamma =</span> <span class="dv">2</span><span class="sc">/</span><span class="dv">3</span>, <span class="at">K =</span> <span class="fl">1e12</span>, <span class="at">data =</span> breast_fitting)</span>
+<span id="cb11-2"><a href="#cb11-2" tabindex="-1"></a>gompertz <span class="ot">&lt;-</span> <span class="fu">set_param_optim</span>(gompertz, <span class="at">pt =</span> <span class="fu">list</span>(<span class="at">alpha =</span> <span class="st">&quot;optim.log&quot;</span>), <span class="at">dissemination =</span> <span class="fu">list</span>(<span class="at">mu =</span> <span class="st">&quot;optim.log&quot;</span>, <span class="at">gamma =</span> <span class="st">&quot;fixed&quot;</span>))</span>
+<span id="cb11-3"><a href="#cb11-3" tabindex="-1"></a>gompertz <span class="ot">&lt;-</span> <span class="fu">set_param_bounds</span>(gompertz, <span class="at">pt =</span> <span class="fu">list</span>(<span class="at">alpha =</span> <span class="fu">c</span>(<span class="fl">0.001</span>, <span class="fl">0.1</span>)), <span class="at">dissemination =</span> <span class="fu">list</span>(<span class="at">mu =</span> <span class="fu">c</span>(<span class="fl">1e-12</span>, <span class="fl">1e-6</span>)))</span>
+<span id="cb11-4"><a href="#cb11-4" tabindex="-1"></a>gompertz <span class="ot">&lt;-</span> <span class="fu">fit_csd_fixed_t</span>(gompertz, <span class="at">time =</span> <span class="dv">1095</span>, <span class="at">panel_width =</span> <span class="dv">5</span>)</span>
+<span id="cb11-5"><a href="#cb11-5" tabindex="-1"></a></span>
+<span id="cb11-6"><a href="#cb11-6" tabindex="-1"></a><span class="fu">c</span>(<span class="at">power =</span> fitted<span class="sc">$</span>fit_criteria, <span class="at">gompertz =</span> gompertz<span class="sc">$</span>fit_criteria)</span>
+<span id="cb11-7"><a href="#cb11-7" tabindex="-1"></a><span class="co">#&gt;    power gompertz </span></span>
+<span id="cb11-8"><a href="#cb11-8" tabindex="-1"></a><span class="co">#&gt; 19.40225 19.31155</span></span></code></pre></div>
+<p>A single fit can end in a local minimum, more so far from a good
+starting point. A multi-start fit, which needs finite bounds, guards
+against it (slower: one fit per start):</p>
+<div class="sourceCode" id="cb12"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" tabindex="-1"></a>fitted <span class="ot">&lt;-</span> <span class="fu">fit_csd_fixed_t</span>(model, <span class="at">time =</span> <span class="dv">1095</span>, <span class="at">panel_width =</span> <span class="dv">5</span>, <span class="at">opts =</span> <span class="fu">list</span>(<span class="at">n_starts =</span> <span class="dv">10</span>, <span class="at">seed =</span> <span class="dv">1</span>))</span>
+<span id="cb12-2"><a href="#cb12-2" tabindex="-1"></a>fitted<span class="sc">$</span>fit_info<span class="sc">$</span>starts       <span class="co"># starting point, solution and criterion of every run</span></span></code></pre></div>
+</div>
+<div id="treatment-effects" class="section level2">
+<h2>Treatment Effects</h2>
+<p>The resection and dormancy wrappers work on a user-built law as on a
+built-in one. For instance, metastases that stay dormant for
+<code>tau</code> days after their birth:</p>
+<div class="sourceCode" id="cb13"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" tabindex="-1"></a>model_dormancy <span class="ot">&lt;-</span> <span class="fu">with_dormancy</span>(model, <span class="at">target =</span> <span class="st">&quot;meta&quot;</span>, <span class="at">tau_value =</span> <span class="dv">100</span>)</span>
+<span id="cb13-2"><a href="#cb13-2" tabindex="-1"></a><span class="fu">print</span>(model_dormancy)</span>
+<span id="cb13-3"><a href="#cb13-3" tabindex="-1"></a><span class="co">#&gt; &lt;ModelObject&gt; &#39;Power growth model&#39;</span></span>
+<span id="cb13-4"><a href="#cb13-4" tabindex="-1"></a><span class="co">#&gt; PT growth: &#39;Power growth with resection&#39;</span></span>
+<span id="cb13-5"><a href="#cb13-5" tabindex="-1"></a><span class="co">#&gt;  a (optim.log, [0.01 - 100]) = 5e-02</span></span>
+<span id="cb13-6"><a href="#cb13-6" tabindex="-1"></a><span class="co">#&gt;  beta (optim, [0.5 - 0.95]) = 9e-01</span></span>
+<span id="cb13-7"><a href="#cb13-7" tabindex="-1"></a><span class="co">#&gt;  t_resection (fixed) = 0e+00</span></span>
+<span id="cb13-8"><a href="#cb13-8" tabindex="-1"></a><span class="co">#&gt; meta growth: &#39;Power growth with dormancy&#39;</span></span>
+<span id="cb13-9"><a href="#cb13-9" tabindex="-1"></a><span class="co">#&gt;  a (shared) = 5e-02</span></span>
+<span id="cb13-10"><a href="#cb13-10" tabindex="-1"></a><span class="co">#&gt;  beta (shared) = 9e-01</span></span>
+<span id="cb13-11"><a href="#cb13-11" tabindex="-1"></a><span class="co">#&gt;  tau (optim, [-Inf - Inf]) = 1e+02</span></span>
+<span id="cb13-12"><a href="#cb13-12" tabindex="-1"></a><span class="co">#&gt; dissemination: &#39;Power-law dissemination (V^gamma)&#39;</span></span>
+<span id="cb13-13"><a href="#cb13-13" tabindex="-1"></a><span class="co">#&gt;  mu (optim.log, [1e-12 - 1e-06]) = 1.000e-08</span></span>
+<span id="cb13-14"><a href="#cb13-14" tabindex="-1"></a><span class="co">#&gt;  gamma (fixed) = 6.667e-01</span></span>
+<span id="cb13-15"><a href="#cb13-15" tabindex="-1"></a><span class="co">#&gt; Data: 1 PT obs, 14 meta obs (14 metastases)</span></span></code></pre></div>
+<p>The new parameter <code>tau</code> has bounds
+<code>[-Inf, Inf]</code> too: set them before fitting it.</p>
+<p>The population fits of <strong>metamatspop</strong> do not support
+these wrappers yet, whatever the growth law (built-in or not): a
+population model built from a wrapped model finds no valid
+parameters.</p>
+</div>
+<div id="speed-r-or-c" class="section level2">
+<h2>Speed: R or C++</h2>
+<p>A growth law written in R is called from the C++ core once per
+evaluation, about twice per Simpson panel of width
+<code>panel_width</code>. This is fast enough for the individual fits
+above and for small population fits, but slower than the built-in laws,
+written in C++. The cost grows with the number of panels, i.e. with the
+time span of the model (from the birth of the primary tumor) divided by
+<code>panel_width</code>: a coarser <code>panel_width</code> speeds up
+exploratory fits. For intensive use (large population fits, simulation
+studies), write the two functions in C++ in your own package:</p>
+<div class="sourceCode" id="cb14"><pre class="sourceCode cpp"><code class="sourceCode cpp"><span id="cb14-1"><a href="#cb14-1" tabindex="-1"></a><span class="co">// In src/ of your package (DESCRIPTION: LinkingTo: Rcpp, RcppArmadillo)</span></span>
+<span id="cb14-2"><a href="#cb14-2" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;RcppArmadillo.h&gt;</span></span>
+<span id="cb14-3"><a href="#cb14-3" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;R_ext/Rdynload.h&gt;</span></span>
+<span id="cb14-4"><a href="#cb14-4" tabindex="-1"></a></span>
+<span id="cb14-5"><a href="#cb14-5" tabindex="-1"></a><span class="dt">double</span> growth_power<span class="op">(</span><span class="dt">double</span> x<span class="op">,</span> <span class="at">const</span> arma<span class="op">::</span>vec<span class="op">&amp;</span> param<span class="op">,</span> <span class="dt">double</span> birth_time<span class="op">,</span> <span class="dt">double</span> t_diag<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb14-6"><a href="#cb14-6" tabindex="-1"></a>  <span class="cf">return</span> <span class="bu">std::</span>pow<span class="op">(</span><span class="dv">1</span> <span class="op">+</span> param<span class="op">[</span><span class="dv">0</span><span class="op">]</span> <span class="op">*</span> <span class="op">(</span><span class="dv">1</span> <span class="op">-</span> param<span class="op">[</span><span class="dv">1</span><span class="op">])</span> <span class="op">*</span> x<span class="op">,</span> <span class="dv">1</span> <span class="op">/</span> <span class="op">(</span><span class="dv">1</span> <span class="op">-</span> param<span class="op">[</span><span class="dv">1</span><span class="op">]));</span></span>
+<span id="cb14-7"><a href="#cb14-7" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb14-8"><a href="#cb14-8" tabindex="-1"></a></span>
+<span id="cb14-9"><a href="#cb14-9" tabindex="-1"></a><span class="dt">double</span> time_power<span class="op">(</span><span class="dt">double</span> x<span class="op">,</span> <span class="at">const</span> arma<span class="op">::</span>vec<span class="op">&amp;</span> param<span class="op">,</span> <span class="dt">double</span> birth_time<span class="op">,</span> <span class="dt">double</span> t_diag<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb14-10"><a href="#cb14-10" tabindex="-1"></a>  <span class="cf">return</span> <span class="op">(</span><span class="bu">std::</span>pow<span class="op">(</span>x<span class="op">,</span> <span class="dv">1</span> <span class="op">-</span> param<span class="op">[</span><span class="dv">1</span><span class="op">])</span> <span class="op">-</span> <span class="dv">1</span><span class="op">)</span> <span class="op">/</span> <span class="op">(</span>param<span class="op">[</span><span class="dv">0</span><span class="op">]</span> <span class="op">*</span> <span class="op">(</span><span class="dv">1</span> <span class="op">-</span> param<span class="op">[</span><span class="dv">1</span><span class="op">]));</span></span>
+<span id="cb14-11"><a href="#cb14-11" tabindex="-1"></a><span class="op">}</span></span>
+<span id="cb14-12"><a href="#cb14-12" tabindex="-1"></a></span>
+<span id="cb14-13"><a href="#cb14-13" tabindex="-1"></a><span class="co">// [[Rcpp::export]]</span></span>
+<span id="cb14-14"><a href="#cb14-14" tabindex="-1"></a><span class="dt">void</span> register_my_functions<span class="op">()</span> <span class="op">{</span></span>
+<span id="cb14-15"><a href="#cb14-15" tabindex="-1"></a>  R_RegisterCCallable<span class="op">(</span><span class="st">&quot;mypackage&quot;</span><span class="op">,</span> <span class="st">&quot;growth_power&quot;</span><span class="op">,</span> <span class="op">(</span>DL_FUNC<span class="op">)</span> growth_power<span class="op">);</span></span>
+<span id="cb14-16"><a href="#cb14-16" tabindex="-1"></a>  R_RegisterCCallable<span class="op">(</span><span class="st">&quot;mypackage&quot;</span><span class="op">,</span> <span class="st">&quot;time_power&quot;</span><span class="op">,</span> <span class="op">(</span>DL_FUNC<span class="op">)</span> time_power<span class="op">);</span></span>
+<span id="cb14-17"><a href="#cb14-17" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p>The functions take one size or age at a time (<code>x</code> is a
+<code>double</code>), and <code>param</code> is indexed from 0. Register
+them when the package is loaded, in <code>R/zzz.R</code>:</p>
+<div class="sourceCode" id="cb15"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" tabindex="-1"></a>.onLoad <span class="ot">&lt;-</span> <span class="cf">function</span>(libname, pkgname) {</span>
+<span id="cb15-2"><a href="#cb15-2" tabindex="-1"></a>  <span class="fu">register_my_functions</span>()</span>
+<span id="cb15-3"><a href="#cb15-3" tabindex="-1"></a>}</span></code></pre></div>
+<p>and point to them with <code>type = &quot;C&quot;</code>:</p>
+<div class="sourceCode" id="cb16"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" tabindex="-1"></a><span class="fu">FunctionImpl</span>(<span class="at">symbol =</span> <span class="st">&quot;growth_power&quot;</span>, <span class="at">package =</span> <span class="st">&quot;mypackage&quot;</span>, <span class="at">type =</span> <span class="st">&quot;C&quot;</span>)</span></code></pre></div>
+<p>The rest of the model is unchanged.</p>
+</div>
+<div id="population-fits" class="section level2">
+<h2>Population Fits</h2>
+<p>A model built this way is a <code>ModelObject</code> like any other,
+so <strong>metamatspop</strong> fits it to the relapse times of a cohort
+as it fits the built-in models (without the resection and dormancy
+wrappers, see above): see
+<code>vignette(&quot;custom-growth-law&quot;, package = &quot;metamatspop&quot;)</code>.</p>
+</div>
+<div id="checklist" class="section level2">
+<h2>Checklist</h2>
+<ol style="list-style-type: decimal">
+<li>Write <code>V(t)</code> and <code>t(V)</code> as vectorised R
+functions <code>function(x, param, birth_time = NA, t_diag = NA)</code>,
+at the top level of the script.</li>
+<li>Check that <code>V(0) = 1</code>, that <code>V</code> increases, and
+that <code>t(V(t)) = t</code>.</li>
+<li>Wrap them with
+<code>FunctionImpl(symbol, package = &quot;&quot;, type = &quot;R&quot;)</code>,
+<code>ModelFunction()</code> and <code>GrowthSubModel()</code>, then
+<code>as.GrowthPT()</code> / <code>as.GrowthMeta()</code>; mark the
+parameters the metastases share with the PT as
+<code>&quot;shared&quot;</code>.</li>
+<li>Build the <code>ModelObject</code> and check its predictions before
+fitting.</li>
+<li><strong>Set the bounds of every estimated parameter with
+<code>set_param_bounds()</code></strong> (<code>&gt;= 0</code> for
+<code>&quot;optim.log&quot;</code>, finite for a multi-start fit).</li>
+<li>Fit, check <code>fit_info$converged</code>, and compare the
+predictions with the data.</li>
+</ol>
+</div>
+<div id="see-also" class="section level2">
+<h2>See Also</h2>
+<ul>
+<li><code>vignette(&quot;custom-models&quot;)</code> - Combining the built-in
+laws, resection and dormancy</li>
+<li><code>vignette(&quot;parameter-fitting&quot;)</code> - Fitting methods and
+options</li>
+<li><code>?GrowthSubModel</code>, <code>?FunctionImpl</code>,
+<code>?set_param_bounds</code></li>
+</ul>
+</div>
+
+
+
+<!-- code folding -->
+
+
+<!-- dynamically load mathjax for compatibility with self-contained -->
+<script>
+  (function () {
+    var script = document.createElement("script");
+    script.type = "text/javascript";
+    script.src  = "https://mathjax.rstudio.com/latest/MathJax.js?config=TeX-AMS-MML_HTMLorMML";
+    document.getElementsByTagName("head")[0].appendChild(script);
+  })();
+</script>
+
+</body>
+</html>

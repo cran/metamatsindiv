@@ -1,0 +1,239 @@
+---
+title: "Getting Started with metamatsindiv"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{1. Getting Started with metamatsindiv}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 5
+)
+ggplot2::theme_set(ggplot2::theme_minimal())
+```
+
+## Introduction
+
+The **metamatsindiv** package provides tools for mathematical modeling of metastatic cancer progression. It implements the framework based on the Iwata et al. (2000) model, which describes metastatic disease using size-structured partial differential equations (PDEs).
+
+This vignette covers:
+
+- Core concepts of metastasis modeling
+- Preparing your clinical data
+- Creating and using models
+- A minimal working example
+
+## Installation
+
+```{r eval=FALSE}
+# Install from source (development version)
+devtools::install_local("path/to/metamatsindiv")
+```
+
+```{r setup}
+library(metamatsindiv)
+```
+
+## Core Concepts
+
+### The Metastatic Process
+
+The package models three key components of metastatic disease:
+
+1. **Primary Tumor Growth**: How the main tumor grows over time (e.g., Gompertz growth)
+2. **Metastasis Growth**: How secondary tumors grow after being seeded
+3. **Dissemination**: The rate at which new metastases are produced as a function of primary tumor size
+
+### Key Parameters
+
+| Parameter | Description | Typical Range |
+|-----------|-------------|---------------|
+| `alpha` | Growth rate | 0.005 - 0.05 /day |
+| `K` | Carrying capacity | ~10^12 cells |
+| `mu` | Dissemination rate | 10^-9 - 10^-6 |
+| `gamma` | Dissemination power (for power-law) | 0.5 - 1.0 |
+
+## Preparing Your Data
+
+### Data Format
+
+Patient data is stored in `DataIndiv` objects. The core data is a tibble with three required columns:
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `tumor_id` | integer | 0 = primary tumor, >0 = metastasis ID |
+| `time` | numeric | Days from diagnosis (0 = diagnosis) |
+| `value` | numeric | Tumor size in **number of cells** |
+
+### Unit Conversions
+
+Tumor sizes must be in number of cells. Use the conversion functions:
+
+```{r}
+# Convert diameter (mm) to cells
+diam2cell(15)  # 15mm tumor
+
+# Convert cells to diameter (mm)
+cell2diam(1e9)  # 1 billion cells
+```
+
+### Creating a DataIndiv Object
+
+```{r}
+# Minimal data: primary tumor at diagnosis
+data_minimal <- DataIndiv(tumor_data = tibble::tibble(
+  tumor_id = 0L,
+  time = 0,
+  value = diam2cell(25)  # 25mm primary tumor
+))
+
+print(data_minimal)
+```
+
+```{r}
+# Full data: primary tumor + metastases at follow-up
+data_full <- DataIndiv(tumor_data = tibble::tibble(
+  tumor_id = c(0L, 1L, 2L, 3L),
+  time = c(0, 1095, 1095, 1095),  # 3-year follow-up
+  value = diam2cell(c(25, 10, 6, 4))  # PT + 3 metastases
+))
+
+print(data_full)
+summary(data_full)
+```
+
+### Using Built-in Datasets
+
+The package includes simulated breast cancer datasets generated using the Model_Gompertz_resection model:
+
+```{r}
+# Load built-in dataset
+data(breast_simple)
+print(breast_simple)
+
+# Convert to tibble for manipulation
+tibble::as_tibble(breast_simple)
+
+# View sizes in mm
+cell2diam(tibble::as_tibble(breast_simple)$value)
+```
+
+## Creating a Model
+
+### Using Pre-built Models
+
+For post-surgical scenarios (primary tumor removed), use the resection model:
+
+```{r}
+# Gompertz model with surgical resection
+model <- Model_Gompertz_resection(
+  alpha = 0.02,     # Growth rate
+  mu = 5e-9,        # Dissemination coefficient (matches dataset)
+  gamma = 0.67,     # Surface area scaling
+  K = 1e12,         # Carrying capacity
+  data = breast_simple
+)
+
+print(model)
+```
+
+### Available Pre-built Models
+
+| Model | Description |
+|-------|-------------|
+| `Model_Gompertz_resection()` | Gompertz growth, PT removed at diagnosis (recommended) |
+| `Model_Gompertz_partial_resection()` | PT partially removed (debulking) |
+| `Model_Gompertz()` | Gompertz growth, no surgery |
+| `Model_Gompertz_dormancy()` | Gompertz with dormancy period |
+| `Model_Exponential()` | Exponential growth |
+
+## Basic Model Operations
+
+### Computing Growth
+
+```{r}
+# Size of metastasis after 500 days of growth
+growth(model, x = 500, birth_time = 0, t_diag = -1, type = "meta")
+
+# Multiple time points
+growth(model, x = c(100, 200, 500, 1000), birth_time = 0, t_diag = -1, type = "meta")
+```
+
+### Computing Metastasis Distribution
+
+```{r}
+# Get predicted metastasis sizes at 3 years (1095 days)
+meta_sizes <- meta_distrib(model, t = 1095, panel_width = 1)
+head(meta_sizes)
+
+# How many metastases are predicted?
+length(meta_sizes)
+
+# Size range in mm
+cat("Size range:", round(min(cell2diam(meta_sizes)), 1), "-",
+    round(max(cell2diam(meta_sizes)), 1), "mm\n")
+```
+
+## Visualization
+
+The package provides several plotting functions:
+
+```{r, fig.alt="Cumulative size distribution comparing model predictions to observed metastasis data"}
+# Cumulative size distribution plot
+plot_cumulative_size_distribution(model, time = 1095, panel_width = 1)
+```
+
+```{r, fig.alt="Histogram showing distribution of metastasis sizes from model and observed data"}
+# Metastasis distribution histogram
+plot_meta_distrib(model, time = 1095, panel_width = 1)
+```
+
+## Minimal Working Example
+
+Here's a complete workflow from data to visualization:
+
+```{r, fig.alt="Complete workflow example showing cumulative size distribution plot"}
+library(metamatsindiv)
+
+# 1. Load data (or create your own DataIndiv)
+data(breast_simple)
+
+# 2. Create model
+model <- Model_Gompertz_resection(
+  alpha = 0.02,
+  mu = 5e-9,
+  gamma = 0.67,
+  K = 1e12,
+  data = breast_simple
+)
+
+# 3. Inspect model
+print(model)
+
+# 4. Compute predictions
+predicted_sizes <- meta_distrib(model, t = 1095, panel_width = 1)
+cat("Predicted number of metastases:", length(predicted_sizes), "\n")
+cat("Predicted size range (mm):",
+    round(min(cell2diam(predicted_sizes)), 1), "-",
+    round(max(cell2diam(predicted_sizes)), 1), "\n")
+
+# 5. Visualize
+plot_cumulative_size_distribution(model, time = 1095, panel_width = 1)
+```
+
+## Next Steps
+
+- **Built-in Models**: Learn about the available pre-built models in `vignette("predefined-models")`
+- **Parameter Fitting**: Estimate parameters from data in `vignette("parameter-fitting")`
+- **Visualization**: Explore all plotting options in `vignette("visualization")`
+- **Custom Models**: Build your own models in `vignette("custom-models")`
+- **Your Own Growth Law**: Use a growth law the package does not provide in `vignette("custom-growth-law")`
+
+## References
+
+Iwata, K., Kawasaki, K., & Shigesada, N. (2000). A dynamical model for the growth and size distribution of multiple metastatic tumors. *Journal of Theoretical Biology*, 203(2), 177-186.

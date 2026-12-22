@@ -1,0 +1,36 @@
+Package: metamatsindiv
+Title: Mathematical Modeling of Metastases
+Version: 1.0.0
+Authors@R: c(
+    person("Célestin", "Bigarré", , "celestin.bigarre@inria.fr", role = c("aut")),
+    person("Linh", "Nguyen Phuong", , "linh.nguyen-phuong@inria.fr", role = c("aut")),
+    person("Romain", "Zakrajsek", , "romain.zakrajsek@inria.fr", role = c("aut")),
+    person("Sébastien", "Benzekry", , "sebastien.benzekry@inria.fr", role = c("aut", "ths", "cre")),
+    person("Inria", role = c("cph", "fnd"))
+    )
+Description: Builds and fits mechanistic models of the metastatic process, based on the size-structured model of Iwata et al. (2000) <doi:10.1006/jtbi.2000.1075>. A transport partial differential equation describes the size distribution of the metastases. A model combines three components: the growth of the primary tumor, the growth of the metastases, and the dissemination rate at which new metastases are seeded. Predefined Gompertz, exponential and logistic growth laws, with dormancy or resection of the primary tumor, can be combined or replaced by user-defined functions. The package computes the number and size distribution of the metastases over time, simulates patients, and fits the parameters of a patient to the sizes of their metastases.
+License: GPL-3
+Encoding: UTF-8
+LazyData: true
+RoxygenNote: 7.3.2
+Imports: cli, glue, grid, ggplot2 (>= 3.5.0), magrittr, Rcpp, rlang,
+        rlist, scales (>= 1.1.0), tidyr, transport, dplyr, nloptr,
+        purrr, tibble, methods
+LinkingTo: Rcpp, RcppArmadillo, BH
+Suggests: testthat (>= 3.0.0), withr, knitr, rmarkdown
+Config/testthat/edition: 3
+VignetteBuilder: knitr
+Depends: R (>= 3.5)
+URL: https://compo.gitlabpages.inria.fr/metamats/metamatsindiv/,
+        https://gitlab.inria.fr/compo/metamats/metamatsindiv
+BugReports: https://gitlab.inria.fr/compo/metamats/metamatsindiv/-/work_items
+NeedsCompilation: yes
+Packaged: 2026-11-27 16:07:49 UTC; lnguyenp
+Author: Célestin Bigarré [aut],
+  Linh Nguyen Phuong [aut],
+  Romain Zakrajsek [aut],
+  Sébastien Benzekry [aut, ths, cre],
+  Inria [cph, fnd]
+Maintainer: Sébastien Benzekry <sebastien.benzekry@inria.fr>
+Repository: CRAN
+Date/Publication: 2026-12-22 19:30:08 UTC

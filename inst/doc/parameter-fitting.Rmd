@@ -1,0 +1,317 @@
+---
+title: "Parameter Estimation"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{4. Parameter Estimation}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+ggplot2::theme_set(ggplot2::theme_minimal())
+```
+
+```{r setup, message=FALSE}
+library(metamatsindiv)
+
+# Load fitting dataset (14 metastases at 3 years)
+data(breast_fitting)
+```
+
+## Overview
+
+This vignette covers how to estimate model parameters from clinical data using:
+
+- **Cumulative Size Distribution (CSD)** fitting
+- **Wasserstein distance** fitting
+
+Both methods compare predicted metastasis size distributions to observed data.
+
+## Fitting Workflow
+
+The general workflow for parameter estimation:
+
+1. Create a model with initial parameter guesses
+2. Set parameter bounds (constraints)
+3. Mark parameters for optimization
+4. Run the fitting algorithm
+5. Inspect results
+
+## Step 1: Create Model with Initial Parameters
+
+Start with reasonable initial guesses based on the resection model:
+
+```{r}
+model <- Model_Gompertz_resection(
+  alpha = 0.02,     # Initial guess for growth rate (true value: 0.02)
+  mu = 5e-9,        # Initial guess for dissemination (true value: 1e-8)
+  gamma = 0.67,     # Dissemination exponent (true value: 0.67)
+  K = 1e12,         # Fixed carrying capacity
+  data = breast_fitting
+)
+
+print(model)
+```
+
+## Step 2: Set Parameter Bounds
+
+Define the search space for optimization. **This step is required**: every parameter starts with bounds `[-Inf, Inf]`, in the built-in models as in user-built ones, and
+
+- a parameter estimated on the log scale (`"optim.log"`, the default of `mu`) needs bounds >= 0, otherwise the fit stops with an error (class `err_fit_log_param_bounds`);
+- a parameter estimated with `"optim.logit"` or `"optim.probit"` needs finite bounds;
+- finite bounds on every estimated parameter are recommended, so that no parameter drifts to values that make no biological sense, and are required for a multi-start fit (`opts = list(n_starts = ...)`).
+
+Bounds are given on the natural scale, through the submodel that owns the parameter:
+
+```{r}
+model <- set_param_bounds(
+  model,
+  pt = list(alpha = c(0.005, 0.05)),         # alpha bounds
+  dissemination = list(
+    mu = c(1e-10, 1e-7),                     # mu bounds
+    gamma = c(0.5, 1.0)                      # gamma bounds
+  )
+)
+
+# View current bounds
+get_param_bounds(model)
+```
+
+## Step 3: Mark Parameters for Optimization
+
+Specify which parameters to optimize. Use named lists for each model component:
+
+```{r}
+# Mark alpha, mu, and gamma for optimization (log scale for better convergence)
+model <- set_param_optim(model,
+  pt = list(alpha = "optim.log"),
+  dissemination = list(mu = "optim.log", gamma = "optim")
+)
+
+# View model to see parameter status
+print(model)
+```
+
+### Optimization Modes
+
+| Mode | Description |
+|------|-------------|
+| `"fixed"` | Parameter is not optimized |
+| `"optim"` | Parameter optimized on linear scale |
+| `"optim.log"` | Parameter optimized on log scale (recommended for rates) |
+
+## Step 4: Run Fitting
+
+### CSD Fitting
+
+The Cumulative Size Distribution method compares the predicted and observed CSD:
+
+```{r, eval=FALSE}
+# Basic CSD fitting
+fitted_model <- fit_csd(
+  model,
+  panel_width = 1,          # Simpson panel width (days)
+  opts = list(
+    algorithm = "NLOPT_LN_SBPLX",  # Subplex algorithm
+    maxeval = 100         # Maximum iterations
+  )
+)
+```
+
+For faster fitting at a fixed observation time:
+
+```{r}
+fitted_model <- fit_csd_fixed_t(
+  model,
+  time = 1095,            # Observation time (3 years)
+  panel_width = 1,
+  opts = list(
+    algorithm = "NLOPT_LN_SBPLX",
+    maxeval = 100
+  )
+)
+
+print(fitted_model)
+```
+
+### Wasserstein Fitting
+
+Uses optimal transport distance between predicted and observed distributions:
+
+```{r}
+fitted_wass <- fit_wasserstein_fixed_t(
+  model,
+  time = 1095,
+  panel_width = 1,
+  opts = list(
+    algorithm = "NLOPT_LN_SBPLX",
+    maxeval = 100
+  )
+)
+
+print(fitted_wass)
+```
+
+## Step 5: Inspect Results
+
+### View Fitted Parameters
+
+```{r}
+# Get fitted parameter values
+cat("Fitted alpha:", get_param_value(fitted_model, "alpha"), "\n")
+cat("Fitted mu:", get_param_value(fitted_model, "mu"), "\n")
+cat("Fitted gamma:", get_param_value(fitted_model, "gamma"), "\n")
+```
+
+### Compare Predictions to Data
+
+```{r, fig.width=7, fig.height=5, fig.alt="Cumulative size distribution showing fitted model predictions versus observed data"}
+# Visualize fit
+plot_cumulative_size_distribution(fitted_model, time = 1095, panel_width = 1)
+```
+
+## Optimization Algorithms
+
+The `opts$algorithm` parameter controls the optimization method. Recommended algorithms:
+
+| Algorithm | Description | When to Use |
+|-----------|-------------|-------------|
+| `NLOPT_LN_SBPLX` | Subplex (derivative-free) | Default, robust |
+| `NLOPT_LN_COBYLA` | COBYLA (derivative-free) | Complex constraints |
+| `NLOPT_LN_BOBYQA` | BOBYQA (derivative-free) | Smooth objectives |
+| `NLOPT_LN_NELDERMEAD` | Nelder-Mead simplex | Simple problems |
+
+All `LN` algorithms are local, derivative-free methods suitable for this problem.
+
+## Common Options
+
+```{r, eval=FALSE}
+opts <- list(
+  algorithm = "NLOPT_LN_SBPLX",
+  maxeval = 500,          # Maximum function evaluations
+  xtol_rel = 1e-6,        # Relative tolerance on parameters
+  ftol_rel = 1e-6         # Relative tolerance on objective
+)
+```
+
+## Fitting Multiple Patients
+
+For population studies, fit each patient separately:
+
+```{r, eval=FALSE}
+# Example: fitting multiple datasets
+patients <- list(patient1_data, patient2_data, patient3_data)
+
+results <- lapply(patients, function(data) {
+  model <- Model_Gompertz_resection(
+    alpha = 0.02, mu = 5e-9, gamma = 0.67, K = 1e12, data = data
+  )
+  model <- set_param_bounds(model,
+    pt = list(alpha = c(0.005, 0.05)),
+    dissemination = list(mu = c(1e-10, 1e-7), gamma = c(0.5, 1.0)))
+  model <- set_param_optim(model,
+    pt = list(alpha = "optim.log"),
+    dissemination = list(mu = "optim.log", gamma = "optim"))
+  fit_csd_fixed_t(model, time = 1095, panel_width = 1)
+})
+
+# Extract fitted parameters
+fitted_params <- sapply(results, function(m) {
+  c(alpha = get_param_value(m, "alpha"),
+    mu = get_param_value(m, "mu"),
+    gamma = get_param_value(m, "gamma"))
+})
+```
+
+## Tips for Successful Fitting
+
+### 1. Start with Good Initial Values
+
+Use domain knowledge or literature values as starting points.
+
+### 2. Use Log-Scale Optimization
+
+For parameters spanning orders of magnitude (like mu), use `"optim.log"`:
+
+```{r, eval=FALSE}
+model <- set_param_optim(model, dissemination = list(mu = "optim.log"))
+```
+
+### 3. Set Reasonable Bounds
+
+Bounds are required (see Step 2). Too wide bounds can slow convergence; too narrow may miss the optimum.
+
+### 4. Check Convergence
+
+Run the optimizer multiple times with different starting points:
+
+```{r, eval=FALSE}
+# Try multiple starting points
+alphas <- c(0.01, 0.02, 0.03)
+mus <- c(5e-9, 1e-8, 5e-8)
+
+best_fit <- NULL
+best_obj <- Inf
+
+for (a in alphas) {
+  for (m in mus) {
+    model <- Model_Gompertz_resection(
+      alpha = a, mu = m, gamma = 0.67, K = 1e12, data = breast_fitting
+    )
+    model <- set_param_bounds(
+      model,
+      pt = list(alpha = c(0.005, 0.05)),         # alpha bounds
+      dissemination = list(
+        mu = c(1e-10, 1e-7),                     # mu bounds
+        gamma = c(0.5, 1.0)                      # gamma bounds
+      )
+    )
+    model <- set_param_optim(model,
+      pt = list(alpha = "optim.log"),
+      dissemination = list(mu = "optim.log", gamma = "optim")
+    )
+    fit <- fit_csd_fixed_t(model, time = 1095, panel_width = 1, opts = list(
+      algorithm = "NLOPT_LN_SBPLX",
+      maxeval = 100
+    ))
+    # Compare objective values and keep best
+  }
+}
+```
+
+### 5. Increase maxeval for Complex Problems
+
+```{r, eval=FALSE}
+opts <- list(algorithm = "NLOPT_LN_SBPLX", maxeval = 1000)
+```
+
+## Troubleshooting
+
+### Fitting Fails to Converge
+
+- Widen parameter bounds
+- Try different starting values
+- Increase `maxeval`
+- Check data quality (enough metastases?)
+
+### Parameters Hit Bounds
+
+- Check if bounds are realistic
+- Consider reparameterization
+- Verify data is consistent with model
+
+### Objective Function is Flat
+
+- May need more data points
+- Consider simpler model
+- Check for parameter identifiability
+
+## Next Steps
+
+- **Visualization**: See fitting results in `vignette("visualization")`
+- **Custom Models**: Build specialized models in `vignette("custom-models")`
+- **Your Own Growth Law**: Fit a growth law the package does not provide in `vignette("custom-growth-law")`
